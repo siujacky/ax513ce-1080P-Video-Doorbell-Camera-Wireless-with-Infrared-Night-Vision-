@@ -1329,12 +1329,12 @@ if ($('wifi_qr_btn')) $('wifi_qr_btn').onclick = async () => {
   say('msg_wifi', j, j.msg || 'Wi-Fi QR scan started');
 };
 if ($('wifi_reset_setup')) $('wifi_reset_setup').onclick = async () => {
-  if (!await ask('Erase ALL saved Wi-Fi, password, webhook, TLS, event log, and camera settings and enter Setup Mode (QR + BLE)?', 'Erase & Reset All')) return;
+  if (!await ask('Erase ALL saved Wi-Fi, password, webhook, Fuss-Cam pairing, TLS, event log, and camera settings and enter Setup Mode (QR + BLE)?', 'Erase & Reset All')) return;
   const j = await post('/api/doorbell', { action: 'factory_setup_reset' });
   say('msg_wifi', j, j.msg || 'All settings erased — entering Setup Mode (QR + BLE)');
 };
 if ($('sys_erase_all')) $('sys_erase_all').onclick = async () => {
-  if (!await ask('Erase ALL settings on this camera (Wi-Fi credentials, admin password, webhooks, TLS certificates, event history, and preferences) and reset to factory defaults? The camera will disconnect from Wi-Fi and enter Setup Mode.', 'Erase All Settings')) return;
+  if (!await ask('Erase ALL settings on this camera (Wi-Fi credentials, admin password, webhooks, Fuss-Cam pairing, TLS certificates, event history, and preferences) and reset to factory defaults? The camera will disconnect from Wi-Fi and enter Setup Mode.', 'Erase All Settings')) return;
   $('sys_erase_all').disabled = true;
   const j = await post('/api/doorbell', { action: 'factory_setup_reset' });
   say('msg_sys_reset', j, j.msg || 'All settings erased — camera is disconnecting Wi-Fi and entering Setup Mode (QR + BLE).');
@@ -1485,9 +1485,8 @@ def patch_onvifd(path: str) -> None:
 
     # 1. Model / Firmware / Realm / Default interface / Native AX513CE HD resolution
     s = replace_once(s, '#define MODEL      "SWIFI-SE3KPT"', '#define MODEL      "AX513CE-Doorbell"', "MODEL")
-    s = replace_once(s, '#define FIRMWARE   "cctv-sd v0.8"', '#define FIRMWARE   "ax513-open v1.2"', "FIRMWARE")
+    s = replace_once(s, '#define FIRMWARE   "cctv-sd v0.8"', '#define FIRMWARE   "ax513-fuss v1.1"', "FIRMWARE")
     s = replace_once(s, '#define REALM      "cctv-sd"', '#define REALM      "ax513-doorbell"', "REALM")
-    s = replace_once(s, 'if (!p || !p[0]) p = "/etc/fuss-fw-ver";', 'if (!p || !p[0]) p = "/etc/ax513-fw-ver";', "fw-ver path")
     s = replace_once(s, '#define WIDTH      960', '#define WIDTH      1920', "WIDTH")
     s = replace_once(s, '#define HEIGHT     720', '#define HEIGHT     1080', "HEIGHT")
     s = replace_once(s, 'static const char *iface = "wlan0";', 'static const char *iface = "eonet";', "iface")
@@ -1508,99 +1507,44 @@ def patch_onvifd(path: str) -> None:
         "doorbell event trigger",
     )
 
-    # 3. Local-only build (no fuss-server-plugin / cctv-fusslink): strip all /api/fusscam handlers & helpers
+    # 3. Allow owner-configured private HTTPS cloud servers in valid_fuss_url() (with SSRF loopback/link-local guard)
     s = replace_once(
         s,
-        'static const char *fusslink_bin_path(void) {\n'
-        '    const char *p = getenv("CCTV_FUSSLINK_BIN");\n'
-        '    return (p && p[0]) ? p : "/usr/sbin/cctv-fusslink";\n'
-        '}\n\n'
+        'static int valid_fuss_url(const char *s) {\n    return !strcmp(s, "https://fuss-cam.us") || !strcmp(s, "https://fuss-cam.us/");\n}',
         'static int valid_fuss_url(const char *s) {\n'
-        '    return !strcmp(s, "https://fuss-cam.us") || !strcmp(s, "https://fuss-cam.us/");\n'
-        '}\n\n'
-        'static int valid_fuss_label(const char *s) {\n'
+        '    if (!s || strncmp(s, "https://", 8) != 0) return 0;\n'
         '    size_t n = strlen(s);\n'
-        '    if (n > 48) return 0;\n'
-        '    return strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ._:#()-") == n;\n'
-        '}\n\n'
-        'static void fusscam_status_json(struct buf *b) {\n'
-        '    char *argv[] = { (char *)fusslink_bin_path(), "status", NULL };\n'
-        '    char out[2048];\n'
-        '    int rc = ota_run_capture(argv, out, sizeof out);\n'
-        '    if (rc == 0 && out[0] == \'{\') { bprintf(b, "%s", out); return; }\n'
-        '    bprintf(b, "{\\"ok\\":true,\\"available\\":false,\\"enabled\\":false,\\"registered\\":false,\\"connected\\":false,"\n'
-        '               "\\"streaming\\":false,\\"state\\":\\"unavailable\\",\\"server\\":\\"https://fuss-cam.us\\",\\"cam_id\\":\\"\\","\n'
-        '               "\\"label\\":\\"\\",\\"stream\\":\\"sd\\",\\"pair_code\\":\\"\\",\\"claim_url\\":\\"\\",\\"pair_expires_at\\":0,"\n'
-        '               "\\"active_viewers\\":0,\\"frames_sent\\":0,\\"bytes_sent\\":0,\\"last_error\\":\\"\\"}");\n'
-        '}\n',
-        '/* Local-only build: fuss-server-plugin / cctv-fusslink removed */\n',
-        "strip fusslink helpers",
+        '    if (n < 11 || n > 180 || strstr(s, "..")) return 0;\n'
+        '    const char *p = s + 8;\n'
+        '    for (size_t i = 8; i < n; i++) {\n'
+        '        unsigned char c = (unsigned char)s[i];\n'
+        '        if (!(isalnum(c) || c == \'.\' || c == \'-\' || c == \':\' || c == \'/\' || c == \'_\')) return 0;\n'
+        '    }\n'
+        '    const char *slash = strchr(p, \'/\');\n'
+        '    size_t alen = slash ? (size_t)(slash - p) : strlen(p);\n'
+        '    if (alen == 0 || alen >= 128) return 0;\n'
+        '    const char *col = memchr(p, \':\', alen);\n'
+        '    size_t hlen = col ? (size_t)(col - p) : alen;\n'
+        '    if (hlen == 0 || hlen >= 128) return 0;\n'
+        '    char host[128];\n'
+        '    memcpy(host, p, hlen); host[hlen] = 0;\n'
+        '    if (col) {\n'
+        '        size_t plen = alen - hlen - 1;\n'
+        '        if (plen == 0 || plen > 5) return 0;\n'
+        '        for (size_t i = 0; i < plen; i++) if (!isdigit((unsigned char)col[1 + i])) return 0;\n'
+        '        long pv = strtol(col + 1, NULL, 10);\n'
+        '        if (pv < 1 || pv > 65535) return 0;\n'
+        '    }\n'
+        '    if (ax513_host_blocked_ssrf(host)) return 0;\n'
+        '    return 1;\n'
+        '}',
+        "valid_fuss_url",
     )
     s = replace_once(
         s,
-        '    } else if (!strcmp(path, "/api/fusscam")) {\n'
-        '        if (in_setup()) { json_err(fd, 403, "not available in setup mode"); free(out.p); return; }\n'
-        '        if (!cfg_pass[0]) { json_err(fd, 403, "set a camera password before using Fuss-Cam Cloud Proxy"); free(out.p); return; }\n'
-        '        fusscam_status_json(&out);\n',
-        '',
-        "strip GET /api/fusscam",
-    )
-    s = replace_once(
-        s,
-        '    } else if (!strcmp(path, "/api/fusscam")) {\n'
-        '        if (in_setup()) { json_err(fd, 403, "not available in setup mode"); return; }\n'
-        '        if (!cfg_pass[0]) { json_err(fd, 403, "set a camera password before using Fuss-Cam Cloud Proxy"); return; }\n'
-        '        char act[16] = "", en[8] = "", stm[8] = "", srv[192] = "", lbl[64] = "";\n'
-        '        int has_act = form_get(body, "action", act, sizeof act) == 1 && act[0];\n'
-        '        int has_en  = form_get(body, "enabled", en, sizeof en) == 1 && en[0];\n'
-        '        int has_stm = form_get(body, "stream", stm, sizeof stm) == 1 && stm[0];\n'
-        '        int has_srv = form_get(body, "server", srv, sizeof srv) == 1 && srv[0];\n'
-        '        int has_lbl = form_get(body, "label", lbl, sizeof lbl) == 1;\n'
-        '        if (!has_act) snprintf(act, sizeof act, "save");\n'
-        '        if (strcmp(act, "pair") && strcmp(act, "unpair") && strcmp(act, "save")) {\n'
-        '            json_err(fd, 400, "action: pair, unpair, or save");\n'
-        '            return;\n'
-        '        }\n'
-        '        if (has_en && strcmp(en, "0") && strcmp(en, "1")) { json_err(fd, 400, "enabled: 0 or 1"); return; }\n'
-        '        if (has_stm && strcmp(stm, "sd") && strcmp(stm, "hd")) { json_err(fd, 400, "stream: sd or hd"); return; }\n'
-        '        if (has_srv && !valid_fuss_url(srv)) { json_err(fd, 400, "server: must be https://fuss-cam.us"); return; }\n'
-        '        if (has_lbl && !valid_fuss_label(lbl)) { json_err(fd, 400, "label: safe ASCII up to 48 chars"); return; }\n'
-        '        char *argv[12];\n'
-        '        int ai = 0;\n'
-        '        argv[ai++] = (char *)fusslink_bin_path();\n'
-        '        if (!strcmp(act, "pair")) {\n'
-        '            argv[ai++] = "pair";\n'
-        '            if (has_srv) { argv[ai++] = "--server"; argv[ai++] = srv; }\n'
-        '            if (has_lbl && lbl[0]) { argv[ai++] = "--label"; argv[ai++] = lbl; }\n'
-        '        } else if (!strcmp(act, "unpair")) {\n'
-        '            argv[ai++] = "unpair";\n'
-        '        } else {\n'
-        '            argv[ai++] = "set";\n'
-        '            if (has_en)  { argv[ai++] = "--enabled"; argv[ai++] = en; }\n'
-        '            if (has_stm) { argv[ai++] = "--stream";  argv[ai++] = stm; }\n'
-        '            if (has_srv) { argv[ai++] = "--server";  argv[ai++] = srv; }\n'
-        '            if (has_lbl) { argv[ai++] = "--label";   argv[ai++] = lbl; }\n'
-        '        }\n'
-        '        argv[ai] = NULL;\n'
-        '        char fout[2048];\n'
-        '        int rc = ota_run_capture(argv, fout, sizeof fout);\n'
-        '        if (wdt_fd >= 0) ioctl(wdt_fd, WDIOC_KEEPALIVE, 0);\n'
-        '        if (rc == 0 && fout[0] == \'{\') {\n'
-        '            if (has_en) net_request("reload", 1500);\n'
-        '            bprintf(&out, "%s", fout);\n'
-        '        } else if (fout[0] == \'{\') {\n'
-        '            bprintf(&out, "%s", fout);\n'
-        '            json_reply(fd, 400, &out);\n'
-        '            free(out.p);\n'
-        '            return;\n'
-        '        } else {\n'
-        '            size_t fl = strlen(fout);\n'
-        '            while (fl && (fout[fl - 1] == \'\\n\' || fout[fl - 1] == \'\\r\')) fout[--fl] = 0;\n'
-        '            json_err(fd, 400, fl ? fout : "cctv-fusslink not installed or failed");\n'
-        '            return;\n'
-        '        }\n',
-        '',
-        "strip POST /api/fusscam",
+        'if (has_srv && !valid_fuss_url(srv)) { json_err(fd, 400, "server: must be https://fuss-cam.us"); return; }',
+        'if (has_srv && !valid_fuss_url(srv)) { json_err(fd, 400, "server: must be https://<host>[:port] (no loopback/link-local)"); return; }',
+        "valid_fuss_url err",
     )
 
     # 3b. Harden persist_sync() to invoke /usr/sbin/ax513-persist-save (commits RAM tmpfs -> RO JFFS2 /mnt/flash)
@@ -1963,6 +1907,17 @@ def patch_onvifd(path: str) -> None:
         '        persist_sync();\n'
         '        bprintf(&out, "{\\"ok\\":true,\\"msg\\":\\"Saved vf settings\\"}");',
         "POST /api/vf/config persist_sync",
+    )
+    s = replace_once(
+        s,
+        '        if (rc == 0 && fout[0] == \'{\') {\n'
+        '            if (has_en) net_request("reload", 1500);\n'
+        '            bprintf(&out, "%s", fout);',
+        '        if (rc == 0 && fout[0] == \'{\') {\n'
+        '            persist_sync();\n'
+        '            if (has_en) net_request("reload", 1500);\n'
+        '            bprintf(&out, "%s", fout);',
+        "POST /api/fusscam persist_sync",
     )
     # Fix platform identity & capabilities (no swann-se3kpt, ptz=false, ota=false, rawisp=false)
     s = replace_once(
@@ -2616,7 +2571,7 @@ def patch_index_html(path: str) -> None:
         '<div class="group icons">'
         '<div class="cell"><span class="tile" style="background:#FF3B30"><svg class="ic" aria-hidden="true"><use href="#i-dot"/></svg></span>'
         '<div class="grow"><p class="title">Factory Reset Camera</p>'
-        '<p class="subt">Erases Wi-Fi credentials, admin password, webhooks, TLS certificates, event history, and all preferences, then restores clean defaults and enters Setup Mode (QR + BLE).</p></div></div>'
+        '<p class="subt">Erases Wi-Fi credentials, admin password, webhooks, Fuss-Cam pairing, TLS certificates, event history, and all preferences, then restores clean defaults and enters Setup Mode (QR + BLE).</p></div></div>'
         '<div class="cell" style="justify-content:flex-end">'
         '<button class="btn sm danger" id="sys_erase_all" type="button">Erase All Settings &amp; Reset</button>'
         '</div></div>'
@@ -2721,6 +2676,24 @@ def patch_index_html(path: str) -> None:
         "wifi scan honest note",
     )
 
+    # Allow private HTTPS servers in Fuss-Cam Cloud JS validation (matches onvifd.c)
+    s = replace_once(
+        s,
+        "  if (!/^https:\\/\\/fuss-cam\\.us$/i.test(srv)) { say('msg_fc', { error: 'Server must be https://fuss-cam.us' }); return; }\n"
+        "  const j = await post('/api/fusscam', { action: 'save',",
+        "  if (!/^https:\\/\\/[a-z0-9._-]+(:\\d+)?(\\/.*)?$/i.test(srv)) { say('msg_fc', { error: 'Server must be https://<host>[:port]' }); return; }\n"
+        "  const j = await post('/api/fusscam', { action: 'save',",
+        "fc_save private url",
+    )
+    s = replace_once(
+        s,
+        "  if (!/^https:\\/\\/fuss-cam\\.us$/i.test(srv)) { say('msg_fc', { error: 'Server must be https://fuss-cam.us' }); return; }\n"
+        "  $('fc_pair').disabled = true;",
+        "  if (!/^https:\\/\\/[a-z0-9._-]+(:\\d+)?(\\/.*)?$/i.test(srv)) { say('msg_fc', { error: 'Server must be https://<host>[:port]' }); return; }\n"
+        "  $('fc_pair').disabled = true;",
+        "fc_pair private url",
+    )
+
     # Debug tab Event List & Live QR Code Reader section
     s = replace_once(
         s,
@@ -2738,34 +2711,31 @@ def patch_index_html(path: str) -> None:
         "route debug loadDebugEvents",
     )
 
-    # Local-only build: replace Fuss-Cam Cloud nav & section directly with Doorbell & Push (ZERO fuss-server-plugin UI/JS!)
+    # Doorbell nav, section, PANELS (omit dead SSH panel), EV map, JS (skip dead loadPresets & loadSsh)
     s = replace_once(
         s,
-        '      <a class="nav" href="#fusscam" data-route="fusscam"><span class="tile" style="background:#007AFF"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg></span>Fuss-Cam Cloud</a>\n',
-        DOORBELL_NAV_HTML,
-        "replace fusscam nav with doorbell nav",
+        '      <a class="nav" href="#fusscam" data-route="fusscam">',
+        DOORBELL_NAV_HTML + '      <a class="nav" href="#fusscam" data-route="fusscam">',
+        "doorbell nav link",
     )
-    fc_sec_start = s.index('      <section id="p_fusscam" aria-label="Fuss-Cam Cloud Proxy">')
-    fc_sec_end = s.index('      </section>\n', fc_sec_start) + len('      </section>\n')
-    s = s[:fc_sec_start] + DOORBELL_SECTION_HTML + '\n' + s[fc_sec_end:]
-
+    s = replace_once(
+        s,
+        '      <section id="p_fusscam" aria-label="Fuss-Cam Cloud Proxy">',
+        DOORBELL_SECTION_HTML + '\n      <section id="p_fusscam" aria-label="Fuss-Cam Cloud Proxy">',
+        "doorbell section html",
+    )
     s = replace_once(
         s,
         "const PANELS = { camera: 'Camera', fusscam: 'Fuss-Cam Cloud', wifi: 'Wi-Fi', ip: 'IP address', time: 'Time', password: 'Password', ssh: 'Remote access' };",
-        "const PANELS = { camera: 'Camera', doorbell: 'Doorbell & Push', wifi: 'Wi-Fi', ip: 'IP address', time: 'Time', password: 'Password' };",
-        "PANELS map (no fusscam)",
+        "const PANELS = { camera: 'Camera', doorbell: 'Doorbell & Push', fusscam: 'Fuss-Cam Cloud', wifi: 'Wi-Fi', ip: 'IP address', time: 'Time', password: 'Password' };",
+        "PANELS map",
     )
     s = replace_once(
         s,
         "if (view === 'settings') { loadSsh(); loadFussCam(); }",
-        "if (view === 'settings') { loadDoorbell(); }",
-        "route loadDoorbell (no fusscam)",
+        "if (view === 'settings') { loadFussCam(); loadDoorbell(); }",
+        "route loadDoorbell",
     )
-    fc_js_start = s.index('// ---- Fuss-Cam Cloud Proxy (GET/POST /api/fusscam)')
-    fc_js_end = s.index('// ---- system & A/B OTA', fc_js_start)
-    s = s[:fc_js_start] + s[fc_js_end:]
-    s = replace_once(s, "const UI_VER = 'v0.10-fuss';", "const UI_VER = 'v1.2-open';", "UI_VER")
-
     s = replace_once(
         s,
         "const EV = { motion: 'Motion', person: 'Person', pet: 'Pet', vehicle: 'Vehicle', sound: 'Sound', fall: 'Fall', presence: 'Presence' };",
@@ -2778,10 +2748,31 @@ def patch_index_html(path: str) -> None:
         DOORBELL_JS + "\nroute(); refresh(); loadConfig(); debug();",
         "inject doorbell js",
     )
+    # Allow private cloud server placeholder in Fuss-Cam Cloud section
+    s = replace_once(
+        s,
+        'placeholder="https://fuss-cam.us"',
+        'placeholder="https://fuss-cam.us or https://your-private-cloud"',
+        "fc_server placeholder",
+    )
+    # Customize upstream Fuss-Cam 3-step How-To guide wording for AX513CE (640x360 / 1920x1080 + private server)
+    # (#fc_pw_banner, explicit HTTP 403 detection in loadFussCam(), and applyFussCam() are now inherited from cctv-1-fuss-cam!)
+    s = replace_once(
+        s,
+        '            <p><b>2. Choose Server &amp; Stream:</b> Keep <code>https://fuss-cam.us</code>, select <b>View 960×720</b> or <b>Detail HD (2304×1728)</b>, and enter a Cloud label.</p>',
+        '            <p><b>2. Choose Server &amp; Stream:</b> Keep <code>https://fuss-cam.us</code> (or enter your own private <code>https://</code> server), select <b>View 640×360</b> or <b>Detail HD 1920×1080</b>, and enter a Cloud label.</p>',
+        "fc how-to ax513 stream wording",
+    )
+    s = replace_once(
+        s,
+        '        <p class="foot">Zero-bandwidth standby: the camera keeps a lightweight encrypted TLS WebSocket to <b>fuss-cam.us</b> and only reads local RTSP H.264 video while an authorized viewer is actively watching.</p>',
+        '        <p class="foot">Zero-bandwidth standby: the camera keeps a lightweight encrypted TLS WebSocket to your chosen Fuss-Cam server and only reads local RTSP H.264 video while an authorized viewer is actively watching.</p>',
+        "fc foot private server wording",
+    )
 
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(s)
-    print(f"Patched {path} cleanly for AX513CE-Doorbell UI (local-only, zero fuss-server-plugin)")
+    print(f"Patched {path} cleanly for AX513CE-Doorbell UI")
 
 
 if __name__ == "__main__":
