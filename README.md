@@ -63,7 +63,7 @@ Clean, open-source, **100% local-only** Linux firmware for the **AX513CE / AX520
 2. **Standalone Offline Browser Setup Page:** Open [`tools/ax513_ble_setup.html`](tools/ax513_ble_setup.html) locally in Chrome/Edge (no server, no internet) to either send Wi-Fi credentials directly over **Web Bluetooth** to `EKDBTR-<mac>` or render a crisp local Wi-Fi QR code.
 3. **USB-C Wired Provisioning:**
    ```bash
-   python tools/ax513_usb.py wifi --ssid "Your24GHzWiFi" --password "YourPassword" --wait
+   python tools/ax513_usb.py wifi --ssid "Your24GHzWiFi" --password "YourPassword" --wait 25
    ```
 
 ---
@@ -72,7 +72,7 @@ Clean, open-source, **100% local-only** Linux firmware for the **AX513CE / AX520
 
 | Artifact | Size | SHA-256 |
 | --- | --- | --- |
-| [`release/rootfs-ax513-open.sqsh`](release/rootfs-ax513-open.sqsh) | `2,097,152 B` (`2,048 KiB` / `3,648 KiB`) | `3acbec2cff6a0701919f28bf84e4ec7488741c1ea15bf5a5c686345374f6a59b` |
+| [`release/rootfs-ax513-open.sqsh`](release/rootfs-ax513-open.sqsh) | `2,097,152 B` (`2,048 KiB` / `3,648 KiB`) | `19da0420410d7b9b1b9f45d32d9cefd563377ed41684900fc529fb53c2965ce5` |
 
 > **Always make and verify a full 16 MiB SPI NOR backup (`xm25qh128c_rom.bin`) before flashing for the first time.** Stock factory firmware enforces ECDSA P-256 signatures on OTA updates, so the initial migration from stock firmware requires a CH341A / SPI NOR flasher on the `XM25QH128C` chip (`mtd2` at `0x3C0000`). Once `ax513-open` is installed, all future updates work **without opening the case** over USB-C or microSD.
 

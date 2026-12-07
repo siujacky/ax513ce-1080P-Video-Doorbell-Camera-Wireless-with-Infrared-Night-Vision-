@@ -70,7 +70,8 @@ _Static_assert(sizeof(ax513_eonet_hdr_t) == 8, "ax513_eonet_hdr_t must be 8 byte
 #define EONET_MSG_WIFI_CONNECT    0x04u  /* Linux -> XR806 (96B: ssid[32] + pass[64], or 128B) */
 #define EONET_MSG_PIR_LEVEL       0x05u  /* Linux -> XR806 (1B: 0=off, 1=low, 2=med, 3=high; ciapp @0x27324) */
 #define EONET_MSG_SET_MODE        0x05u  /* Legacy alias for EONET_MSG_PIR_LEVEL */
-#define EONET_MSG_DISCONNECT      0x06u  /* Linux -> XR806 (0B) */
+#define EONET_MSG_POWER_OFF       0x06u  /* Linux -> XR806 (0B): power-off/shutdown SoC (ciapp @0x27574/0x2eeda) */
+#define EONET_MSG_DISCONNECT      0x06u  /* Legacy alias (CAUTION: cuts SoC power on stock XR806!) */
 #define EONET_MSG_TELEMETRY       0x07u  /* Poll (0B) / Resp (>=34B: bat, rssi, whiteLight) */
 #define EONET_MSG_RTC_SYNC        0x0Eu  /* Linux -> XR806 (6B: yr-2000, mon, day, hr, min, sec) */
 #define EONET_MSG_SLEEP_REQ       0x12u  /* Linux -> XR806 (0B): allow low-power sleep */
@@ -85,7 +86,8 @@ _Static_assert(sizeof(ax513_eonet_hdr_t) == 8, "ax513_eonet_hdr_t must be 8 byte
 #define EONET_MSG_BLE_TX          0x1Eu  /* Linux -> XR806: BLE GATT notify/status response */
 #define EONET_MSG_EVENT_PIR       0x20u  /* XR806 -> Linux: PIR motion event */
 #define EONET_MSG_EVENT_USB       0x21u  /* XR806 -> Linux: USB detect / power event */
-#define EONET_MSG_WIFI_RESET      0x22u  /* Linux -> XR806 (0B): reset XR806 stored Wi-Fi creds */
+#define EONET_MSG_REBOOT_SOC      0x22u  /* Linux -> XR806 (0B): immediate hard-reboot of AX513CE (wakeup_type=7; ciapp @0x2760c) */
+#define EONET_MSG_WIFI_RESET      0x22u  /* Legacy alias (CAUTION: hard-reboots AX513CE immediately on stock XR806!) */
 #define EONET_MSG_PIR_LIMIT       0x23u  /* Linux -> XR806 (12B: check_sec, check_cnt, sleep_sec; ciapp @0x27628) */
 
 /* XR806 wakeup_type / EONET_MSG_EVENT_WAKE (0x15) event codes */

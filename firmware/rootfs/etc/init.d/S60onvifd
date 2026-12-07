@@ -1,6 +1,7 @@
 #!/bin/sh
 # S60onvifd: ONVIF Profile S/T + WS-Discovery + mDNS + DoorbellButton + Apple Web UI (:80)
 BIN=/usr/sbin/onvifd
+PID=/run/ax513/onvifd.pid
 LOG=/var/log/onvifd.log
 
 start() {
@@ -8,14 +9,17 @@ start() {
     echo station > /tmp/net_mode
     (
         while :; do
-            ONVIF_IFACE=eonet "$BIN" 80 >> "$LOG" 2>&1
+            ONVIF_IFACE=eonet sh -c 'echo $$ > "$1"; shift; exec "$@"' _ "$PID" \
+                "$BIN" 80 >> "$LOG" 2>&1
             sleep 2
         done
     ) </dev/null >/dev/null 2>&1 &
 }
 
 stop() {
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
     killall onvifd 2>/dev/null || true
+    rm -f "$PID"
 }
 
 case "$1" in

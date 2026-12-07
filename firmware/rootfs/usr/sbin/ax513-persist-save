@@ -14,10 +14,21 @@ if [ "$MOCK_MOUNT" != "1" ]; then
     grep -q " $FLASH_MNT " /proc/mounts 2>/dev/null || exit 0
 fi
 
-# Simple non-blocking lock directory inside root-owned /run/ax513 (atomic mkdir)
+# Simple lock directory inside root-owned /run/ax513 (atomic mkdir; --wait retries up to 5s for factory reset)
+WAIT_LOCK=0
+[ "${1:-}" = "--wait" ] && WAIT_LOCK=1
 LOCK_PARENT="${LOCK_DIR%/*}"
 [ -n "$LOCK_PARENT" ] && [ "$LOCK_PARENT" != "$LOCK_DIR" ] && mkdir -p "$LOCK_PARENT" 2>/dev/null || true
-mkdir "$LOCK_DIR" 2>/dev/null || exit 0
+if [ "$WAIT_LOCK" = "1" ]; then
+    TRIES=0
+    while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+        TRIES=$((TRIES + 1))
+        [ "$TRIES" -ge 50 ] && exit 0
+        usleep 100000 2>/dev/null || sleep 1
+    done
+else
+    mkdir "$LOCK_DIR" 2>/dev/null || exit 0
+fi
 cleanup() {
     if [ "$MOCK_MOUNT" != "1" ] && [ "${REMOUNTED_RW:-0}" = "1" ]; then
         sync

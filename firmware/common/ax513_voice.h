@@ -428,7 +428,7 @@ static inline void ax513_voice_play_async2(const char *voice_dir, const char *na
     (void)waitpid(pid, NULL, 0);
 }
 
-/* Non-blocking double-fork invocation of /usr/sbin/ax513-persist-save (zero shell, zero zombies). */
+/* Non-blocking double-fork invocation of /usr/sbin/ax513-persist-save --wait (zero shell, zero zombies). */
 static inline void ax513_persist_save_async(void) {
     const char *bin = "/usr/sbin/ax513-persist-save";
     if (access(bin, X_OK) != 0) return;
@@ -437,12 +437,27 @@ static inline void ax513_persist_save_async(void) {
     if (pid == 0) {
         pid_t gc = fork();
         if (gc == 0) {
-            execl(bin, "ax513-persist-save", (char *)NULL);
+            execl(bin, "ax513-persist-save", "--wait", (char *)NULL);
             _exit(127);
         }
         _exit(0);
     }
     (void)waitpid(pid, NULL, 0);
+}
+
+/* Synchronous commit to read-only JFFS2 flash (used by factory reset so SPI NOR is guaranteed wiped). */
+static inline int ax513_persist_save_sync(void) {
+    const char *bin = "/usr/sbin/ax513-persist-save";
+    if (access(bin, X_OK) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        execl(bin, "ax513-persist-save", "--wait", (char *)NULL);
+        _exit(127);
+    }
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
 }
 
 #endif /* AX513_VOICE_H */

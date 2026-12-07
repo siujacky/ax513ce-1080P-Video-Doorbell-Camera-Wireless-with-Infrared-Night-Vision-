@@ -661,8 +661,7 @@ def test_wifid_setup_button_reset_and_spoken_ip():
                 time.sleep(0.08)
             m_rst = drain_eonet(0.45)
             p_rst = drain_talk(0.45)
-            assert any(t == 0x06 for t, _ in m_rst), f"{LABEL}: button hold reset missing DISCONNECT (0x06): {m_rst}"
-            assert any(t == 0x22 for t, _ in m_rst), f"{LABEL}: button hold reset missing WIFI_RESET (0x22): {m_rst}"
+            assert not any(t in (0x06, 0x22) for t, _ in m_rst), f"{LABEL}: setup reset MUST NOT send 0x06(POWER_OFF) or 0x22(REBOOT_SOC): {m_rst}"
             assert any(t == 0x03 and p == b"\x01" for t, p in m_rst), f"{LABEL}: button hold reset missing BLE_MODE ON: {m_rst}"
             assert any(p[16] == 0xA2 for p in p_rst if len(p) > 16), f"{LABEL}: button hold reset missing setup_mode.ulaw (0xA2)"
 
@@ -761,16 +760,16 @@ def test_wifid_startup_button_setup():
                 if mode == "wake03":
                     # Inject 137-byte XR806 0x03 packet with wakeup_type=3 (RING) at exact ciapp offset 110 (0x6E)
                     wdata = bytearray(137)
-                    wdata[0:6] = bytes([0xf0, 0xb3, 0xd0, 0x2f, 0x21, 0x04])
+                    wdata[0:6] = bytes([0x02, 0x11, 0x22, 0x33, 0x44, 0x55])
                     wdata[110] = 3
                     os.write(master, struct.pack("<II", 0x03, len(wdata)) + bytes(wdata))
                     time.sleep(0.25)
                     # Stale in-flight NET_DATA connected=1 right after reset must NOT exit Setup Mode!
                     ni_stale = struct.pack("<B4B4B4B4B4B4B4B6BB", 1, 192,168,1,99, 255,255,255,0, 192,168,1,1,
-                                           192,168,1,1, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0xf0,0xb3,0xd0,0x2f,0x21,0x04, 1)
+                                           192,168,1,1, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0x02,0x11,0x22,0x33,0x44,0x55, 1)
                     os.write(master, struct.pack("<II", 0x14, len(ni_stale)) + ni_stale)
                     m1 = drain_eonet(0.4)
-                    assert any(t == 0x06 for t, _ in m1) and any(t == 0x22 for t, _ in m1), f"{LABEL}: wake03 missing disconnect/reset: {m1}"
+                    assert not any(t in (0x06, 0x22) for t, _ in m1), f"{LABEL}: wake03 MUST NOT send 0x06/0x22 power-cut/reboot: {m1}"
                     assert any(t == 0x03 and p == b"\x01" for t, p in m1), f"{LABEL}: wake03 missing BLE ON: {m1}"
                     st = json.load(open(status_json))
                     assert st["setup_mode"] == 1 and st["setup_reason"] == "startup_button" and st["connected"] == 0, f"{LABEL}: stale NET_DATA broke setup mode: {st}"
@@ -781,10 +780,11 @@ def test_wifid_startup_button_setup():
                     os.write(master, struct.pack("<II", 0x15, 0))
                     time.sleep(0.2)
                     ni_stale = struct.pack("<B4B4B4B4B4B4B4B6BB", 1, 192,168,1,99, 255,255,255,0, 192,168,1,1,
-                                           192,168,1,1, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0xf0,0xb3,0xd0,0x2f,0x21,0x04, 1)
+                                           192,168,1,1, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0x02,0x11,0x22,0x33,0x44,0x55, 1)
                     os.write(master, struct.pack("<II", 0x14, len(ni_stale)) + ni_stale)
                     m1 = drain_eonet(0.45)
-                    assert any(t == 0x06 for t, _ in m1) and any(t == 0x03 and p == b"\x01" for t, p in m1), f"{LABEL}: press15 missing setup mode: {m1}"
+                    assert not any(t in (0x06, 0x22) for t, _ in m1), f"{LABEL}: press15 MUST NOT send 0x06/0x22 power-cut/reboot: {m1}"
+                    assert any(t == 0x03 and p == b"\x01" for t, p in m1), f"{LABEL}: press15 missing setup mode BLE ON: {m1}"
                     st = json.load(open(status_json))
                     assert st["setup_mode"] == 1 and st["setup_reason"] == "startup_button" and st["connected"] == 0, f"{LABEL}: press15 bad status: {st}"
                     assert not os.path.exists(wifi_conf) and os.path.exists(qr_log)
@@ -818,10 +818,125 @@ def test_wifid_startup_button_setup():
     _run_case("after_window")
     print(f"  [PASS] {LABEL} ax513-wifid startup button -> Setup Mode (0x03[110]=3 + 0x15 boot window + stale NET_DATA guard + normal post-boot ring OK)")
 
+def test_wifid_latched_wake5_no_loop():
+    """Regression test for live XR806 bug: wakeup_type=5 stays latched in XR806 RAM across 0x03[0],
+    0x04 Wi-Fi connect, and Linux reboots. Must NOT loop Setup Mode after QR/USB provisioning or reboot."""
+    import tty, signal
+    with tempfile.TemporaryDirectory() as td:
+        persist_dir = os.path.join(td, "persist")
+        os.makedirs(persist_dir, exist_ok=True)
+        wifi_conf     = os.path.join(persist_dir, "wifi.conf")
+        db_conf       = os.path.join(persist_dir, "doorbell.conf")
+        wake_acked    = os.path.join(persist_dir, "wake_acked")
+        status_json   = os.path.join(td, "status.json")
+        ble_scan_json = os.path.join(td, "ble_scan.json")
+        ctl_sock      = os.path.join(td, "wifid.sock")
+        resolv        = os.path.join(td, "resolv.conf")
+        events_log    = os.path.join(td, "events.log")
+        events_sock   = os.path.join(td, "events.sock")
+        qr_log        = os.path.join(td, "qr_called.txt")
+        fake_qr       = os.path.join(td, "fake_qr.sh")
+        open(fake_qr, "w").write(f"#!/bin/sh\necho \"$@\" >> {qr_log}\n")
+        os.chmod(fake_qr, 0o755)
+        open(wifi_conf, "w").write("ssid=OldNet\npassword=OldPass123\n")
+        open(db_conf, "w").write("speak_ip_on_connect=0\n")
+
+        w5 = bytearray(137); w5[0:6] = bytes([0x02,0x11,0x22,0x33,0x44,0x55]); w5[110] = 5
+        w0 = bytearray(137); w0[0:6] = bytes([0x02,0x11,0x22,0x33,0x44,0x55]); w0[110] = 0
+        ni_on = struct.pack("<B4B4B4B4B4B4B4B6BB", 1, 192,168,1,122, 255,255,255,0, 192,168,1,254,
+                            192,168,1,254, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0x02,0x11,0x22,0x33,0x44,0x55, 1)
+
+        def drain(mfd, wait_s=0.25):
+            rx = b""
+            end = time.time() + wait_s
+            while time.time() < end:
+                r, _, _ = select.select([mfd], [], [], 0.03)
+                if r: rx += os.read(mfd, 4096)
+            msgs, off = [], 0
+            while off + 8 <= len(rx):
+                mt, ml = struct.unpack_from("<II", rx, off)
+                if off + 8 + ml > len(rx): break
+                msgs.append((mt, rx[off+8:off+8+ml]))
+                off += 8 + ml
+            return msgs
+
+        # --- Boot 1: Genuine fresh wakeup_type=5 -> enters Setup Mode, then QR provisions Wi-Fi,
+        #             exit_setup_mode() sends 0x03[0], XR806 replies with STALE wakeup_type=5 -> MUST NOT LOOP! ---
+        master, slave = pty.openpty()
+        tty.setraw(master); tty.setraw(slave)
+        p1 = subprocess.Popen(
+            run_cmd(WIFID_BIN, [
+                "--dev", os.ttyname(slave), "--wifi-conf", wifi_conf, "--doorbell-conf", db_conf,
+                "--persist-dir", persist_dir, "--status", status_json, "--ble-scan", ble_scan_json,
+                "--ctl", ctl_sock, "--resolv", resolv, "--events-sock", events_sock,
+                "--events-log", events_log, "--qrsetup-bin", fake_qr, "--no-voice",
+                "--offline-warn-s", "0", "--dry-net", "--oneshot-ms", "2200"
+            ]),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        try:
+            _ = drain(master, 0.25)
+            os.write(master, struct.pack("<II", 0x03, len(w5)) + bytes(w5))
+            time.sleep(0.25)
+            st1 = json.load(open(status_json))
+            assert st1["setup_mode"] == 1 and not os.path.exists(wifi_conf), f"{LABEL}: expected initial wake=5 reset: {st1}"
+            assert os.path.exists(wake_acked) and open(wake_acked).read().strip() == "5", f"{LABEL}: wake_acked missing after wake=5"
+
+            # Simulate QR setup writing new wifi.conf + SIGHUP + XR806 connecting
+            open(wifi_conf, "w").write("ssid=FreshNet\npassword=FreshPass99\n")
+            p1.send_signal(signal.SIGHUP)
+            time.sleep(0.15)
+            _ = drain(master, 0.15)
+            os.write(master, struct.pack("<II", 0x14, len(ni_on)) + ni_on)
+            m_exit = drain(master, 0.25)
+            assert any(t == 0x03 and p == b"\x00" for t, p in m_exit), f"{LABEL}: expected 0x03[0] on exit_setup_mode: {m_exit}"
+
+            # XR806 replies to 0x03[0] with the SAME latched wakeup_type=5!
+            os.write(master, struct.pack("<II", 0x03, len(w5)) + bytes(w5))
+            time.sleep(0.25)
+            st2 = json.load(open(status_json))
+            assert st2["setup_mode"] == 0 and st2["connected"] == 1 and os.path.exists(wifi_conf), \
+                f"{LABEL}: latched wake=5 looped setup mode after connect! st={st2}"
+        finally:
+            os.close(master); os.close(slave)
+            p1.wait(timeout=5)
+        assert p1.returncode == 0, f"{LABEL}: p1 rc={p1.returncode} err={p1.stderr.read().decode()}"
+
+        # --- Boot 2: Simulated Linux reboot while XR806 stayed powered with STALE wakeup_type=5 ---
+        master2, slave2 = pty.openpty()
+        tty.setraw(master2); tty.setraw(slave2)
+        p2 = subprocess.Popen(
+            run_cmd(WIFID_BIN, [
+                "--dev", os.ttyname(slave2), "--wifi-conf", wifi_conf, "--doorbell-conf", db_conf,
+                "--persist-dir", persist_dir, "--status", status_json, "--ble-scan", ble_scan_json,
+                "--ctl", ctl_sock, "--resolv", resolv, "--events-sock", events_sock,
+                "--events-log", events_log, "--qrsetup-bin", fake_qr, "--no-voice",
+                "--offline-warn-s", "0", "--dry-net", "--oneshot-ms", "1500"
+            ]),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        try:
+            _ = drain(master2, 0.25)
+            os.write(master2, struct.pack("<II", 0x03, len(w5)) + bytes(w5))
+            time.sleep(0.25)
+            st3 = json.load(open(status_json))
+            assert st3["setup_mode"] == 0 and os.path.exists(wifi_conf), \
+                f"{LABEL}: stale wake=5 wiped wifi.conf across Linux reboot! st={st3}"
+            # Once XR806 later reports normal wake=0, wake_acked clears cleanly
+            os.write(master2, struct.pack("<II", 0x03, len(w0)) + bytes(w0))
+            time.sleep(0.2)
+            assert not os.path.exists(wake_acked), f"{LABEL}: wake_acked was not cleared on wake=0"
+        finally:
+            os.close(master2); os.close(slave2)
+            p2.wait(timeout=5)
+        assert p2.returncode == 0, f"{LABEL}: p2 rc={p2.returncode} err={p2.stderr.read().decode()}"
+        print(f"  [PASS] {LABEL} ax513-wifid latched XR806 wake=5: zero setup-mode loop after QR connect + survives Linux reboot OK")
+
 if __name__ == "__main__":
     test_wifid()
     test_wifid_ble_setup()
     test_wifid_phase2_softap()
     test_wifid_setup_button_reset_and_spoken_ip()
     test_wifid_startup_button_setup()
+    test_wifid_latched_wake5_no_loop()
     test_usbd()

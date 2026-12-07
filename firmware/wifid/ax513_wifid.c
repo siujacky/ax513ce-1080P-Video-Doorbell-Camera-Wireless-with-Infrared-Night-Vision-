@@ -794,6 +794,37 @@ static void signal_pid_file(const char *path, int sig) {
     fclose(f);
 }
 
+/* Delay web/TLS daemon restart + IPv4 drop slightly so onvifd finishes replying 200 OK to the browser first */
+static void reload_web_daemons_and_drop_ip_async(const char *iface) {
+    pid_t pid = fork();
+    if (pid < 0) return;
+    if (pid == 0) {
+        pid_t gc = fork();
+        if (gc == 0) {
+            usleep(300000);
+            signal_pid_file("/run/ax513/onvifd.pid", SIGTERM);
+            signal_pid_file("/run/ax513/tlsd.pid", SIGTERM);
+            if (iface && iface[0]) {
+                int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+                if (s >= 0) {
+                    struct ifreq ifr;
+                    memset(&ifr, 0, sizeof(ifr));
+                    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", iface);
+                    struct sockaddr_in sin;
+                    memset(&sin, 0, sizeof(sin));
+                    sin.sin_family = AF_INET;
+                    memcpy(&ifr.ifr_addr, &sin, sizeof(sin));
+                    (void)ioctl(s, SIOCSIFADDR, &ifr);
+                    close(s);
+                }
+            }
+            _exit(0);
+        }
+        _exit(0);
+    }
+    (void)waitpid(pid, NULL, 0);
+}
+
 static void unlink_dir_files(const char *dir) {
     DIR *d = opendir(dir);
     if (!d) return;
@@ -808,6 +839,33 @@ static void unlink_dir_files(const char *dir) {
         }
     }
     closedir(d);
+}
+
+static int read_acked_wake_type(const struct wifid_opts *opt) {
+    if (!opt || !opt->persist_dir || !opt->persist_dir[0]) return -1;
+    char path[320];
+    if (snprintf(path, sizeof(path), "%s/wake_acked", opt->persist_dir) >= (int)sizeof(path)) return -1;
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    int v = -1;
+    if (fscanf(f, "%d", &v) != 1) v = -1;
+    fclose(f);
+    return v;
+}
+
+static void write_acked_wake_type(const struct wifid_opts *opt, int wake_type) {
+    if (!opt || !opt->persist_dir || !opt->persist_dir[0]) return;
+    char path[320];
+    if (snprintf(path, sizeof(path), "%s/wake_acked", opt->persist_dir) >= (int)sizeof(path)) return;
+    if (wake_type < 0) {
+        (void)unlink(path);
+        return;
+    }
+    char buf[16];
+    int n = snprintf(buf, sizeof(buf), "%d\n", wake_type);
+    if (n > 0 && n < (int)sizeof(buf)) {
+        (void)ax513_write_file_atomic(path, buf, (size_t)n, 0600);
+    }
 }
 
 static void clear_all_old_settings(const struct wifid_opts *opt, struct wifid_state *st, int *always_on_io) {
@@ -826,6 +884,11 @@ static void clear_all_old_settings(const struct wifid_opts *opt, struct wifid_st
             static const char kDefaultCam[] =
                 "name=ax513-doorbell\nlabel=Front Doorbell\ntz=UTC0\nmediad=1\n";
             (void)ax513_write_file_atomic(cam_path, kDefaultCam, sizeof(kDefaultCam) - 1u, 0600);
+        }
+        /* If XR806 currently has wakeup_type=5/3 latched in MCU RAM, record ack so post-setup Linux reboots never re-wipe Wi-Fi */
+        if (st->last_wifi_data_state == (int)AX513_WAKE_EVENT_QRCODE ||
+            st->last_wifi_data_state == (int)AX513_WAKE_EVENT_RING) {
+            write_acked_wake_type(opt, st->last_wifi_data_state);
         }
     }
     if (opt->doorbell_conf && opt->doorbell_conf[0]) {
@@ -848,6 +911,9 @@ static void clear_all_old_settings(const struct wifid_opts *opt, struct wifid_st
     st->wifi_creds_sent = 0;
     st->connected = 0;
     st->was_connected = 0;
+    snprintf(st->ip, sizeof(st->ip), "0.0.0.0");
+    snprintf(st->netmask, sizeof(st->netmask), "0.0.0.0");
+    snprintf(st->gateway, sizeof(st->gateway), "0.0.0.0");
     st->last_applied_ip[0] = '\0';
     st->last_spoken_ip[0] = '\0';
     st->had_wifi_conf_at_boot = 0;
@@ -857,14 +923,14 @@ static void clear_all_old_settings(const struct wifid_opts *opt, struct wifid_st
     load_doorbell_wifid_cfg(opt, st, always_on_io);
     ax513_emit_event(opt->events_sock, opt->events_log, "events_clear");
 
-    /* 3. Commit cleared defaults to read-only JFFS2 flash & reload sibling daemons */
+    /* 3. Commit cleared defaults SYNCHRONOUSLY to read-only JFFS2 flash & reload sibling daemons */
     if (!opt->dry_net) {
         (void)unlink(AX513_RUN_DIR "/qr_status.json");
-        ax513_persist_save_async();
+        int ps_rc = ax513_persist_save_sync();
+        wlog("factory setup reset: ax513-persist-save --wait -> rc=%d", ps_rc);
         signal_pid_file("/run/ax513/notifyd.pid", SIGHUP);
         signal_pid_file("/run/ax513/aid.pid", SIGHUP);
-        signal_pid_file("/run/ax513/onvifd.pid", SIGTERM); /* S60onvifd supervisor restarts cleanly with defaults */
-        signal_pid_file("/run/ax513/tlsd.pid", SIGTERM);   /* S75tlsd regenerates clean TLS cert */
+        reload_web_daemons_and_drop_ip_async(opt->iface);
     }
     wlog("factory setup reset: cleared all old settings and restored clean defaults");
 }
@@ -917,8 +983,9 @@ static void trigger_button_hold_setup_reset(int fd, const struct wifid_opts *opt
     stop_qrsetup_if_running();
     ax513_voice_stop();
     clear_all_old_settings(opt, st, always_on_io);
-    (void)eonet_send(fd, EONET_MSG_DISCONNECT, NULL, 0, st);
-    (void)eonet_send(fd, EONET_MSG_WIFI_RESET, NULL, 0, st);
+    /* Verified on live AX513CE + XR806 silicon & ciapp (@0x2eeda / @0x2760c):
+     *   0x06 cuts AX513CE power (POWER_OFF) and 0x22 immediately hard-reboots AX513CE (REBOOT_SOC)!
+     *   Enter Setup Mode cleanly via BLE_MODE (0x03, [1]) without power-cutting or rebooting the SoC. */
     st->last_disconnect_kick_ms = now;
     send_pir_config(fd, st);
     ax513_emit_event(opt->events_sock, opt->events_log, "setup_reset");
@@ -1170,24 +1237,49 @@ static void handle_eonet_packet(int fd, struct wifid_opts *opt, struct wifid_sta
 
     switch (msg_type) {
     case EONET_MSG_GET_WIFI_DATA: {
-        /* Verified stock ciapp (0x26645 & 0x27228): 137-byte 0x03 reply stores wakeup_type at offset 110 (0x6E).
-         * Also accept compact 1-byte mock test frames where wakeup_type is payload[0]. */
+        /* Verified stock ciapp (0x26645 & 0x27228) + live XR806 silicon:
+         *   137-byte 0x03 reply stores wakeup_type at offset 110 (0x6E), AND XR806 latches it in MCU RAM
+         *   across 0x03[0], 0x04 Wi-Fi connect, and Linux reboots! Only act on a genuine NEW wakeup_type
+         *   that has not already been acknowledged, and NEVER re-trigger setup reset after connecting. */
         int wake_type = (plen >= 111u) ? (int)payload[110] : ((plen > 0u) ? (int)payload[0] : -1);
-        if (wake_type != st->last_wifi_data_state) {
+        int wake_changed = (wake_type != st->last_wifi_data_state);
+        if (wake_changed) {
             st->last_wifi_data_state = wake_type;
             wlog("XR806 wifi_data: len=%u wakeup_type=%d (b0=0x%02x)",
                  plen, wake_type, (plen > 0u) ? (unsigned)payload[0] : 0u);
         }
-        int64_t now = ax513_mono_ms();
-        int in_startup_win = (opt->startup_btn_window_s > 0 &&
-                              (now - st->boot_ms) <= (int64_t)opt->startup_btn_window_s * 1000LL);
-        /* XR806 wakeup_type=5 (QRCODE) always triggers setup reset; wakeup_type=3 (RING) at startup enters Setup Mode */
-        if (!st->setup_mode) {
+        int acked_wake = read_acked_wake_type(opt);
+        if (wake_type >= 0 && wake_type != (int)AX513_WAKE_EVENT_QRCODE &&
+            wake_type != (int)AX513_WAKE_EVENT_RING && acked_wake >= 0) {
+            write_acked_wake_type(opt, -1);
+            if (!opt->dry_net) ax513_persist_save_async();
+            acked_wake = -1;
+        }
+        if ((wake_type == (int)AX513_WAKE_EVENT_QRCODE || wake_type == (int)AX513_WAKE_EVENT_RING) &&
+            (st->was_connected || st->setup_mode)) {
+            if (acked_wake != wake_type) {
+                write_acked_wake_type(opt, wake_type);
+                if (!opt->dry_net && st->was_connected) ax513_persist_save_async();
+            }
+            break;
+        }
+        if (wake_changed && !st->setup_mode && !st->was_connected) {
+            int64_t now = ax513_mono_ms();
+            int in_startup_win = (opt->startup_btn_window_s > 0 &&
+                                  (now - st->boot_ms) <= (int64_t)opt->startup_btn_window_s * 1000LL);
             if (wake_type == (int)AX513_WAKE_EVENT_QRCODE) {
-                trigger_button_hold_setup_reset(fd, opt, st, &opt->always_on, "button_hold_10s");
+                if (acked_wake == wake_type) {
+                    wlog("ignoring stale XR806 latched wakeup_type=%d (already handled before reboot)", wake_type);
+                } else {
+                    trigger_button_hold_setup_reset(fd, opt, st, &opt->always_on, "button_hold_10s");
+                }
             } else if (wake_type == (int)AX513_WAKE_EVENT_RING && opt->always_on && in_startup_win) {
-                wlog("doorbell button wakeup (type=3) detected at startup -> entering Setup Mode");
-                trigger_button_hold_setup_reset(fd, opt, st, &opt->always_on, "startup_button");
+                if (acked_wake == wake_type) {
+                    wlog("ignoring stale XR806 latched wakeup_type=%d (already handled before reboot)", wake_type);
+                } else {
+                    wlog("doorbell button wakeup (type=3) detected at startup -> entering Setup Mode");
+                    trigger_button_hold_setup_reset(fd, opt, st, &opt->always_on, "startup_button");
+                }
             }
         }
         break;
@@ -1210,8 +1302,6 @@ static void handle_eonet_packet(int fd, struct wifid_opts *opt, struct wifid_sta
             if (st->last_disconnect_kick_ms == 0 || (now_ms - st->last_disconnect_kick_ms) >= 3000LL) {
                 st->last_disconnect_kick_ms = now_ms;
                 uint8_t bmode = 1u;
-                (void)eonet_send(fd, EONET_MSG_DISCONNECT, NULL, 0, st);
-                (void)eonet_send(fd, EONET_MSG_WIFI_RESET, NULL, 0, st);
                 (void)eonet_send(fd, EONET_MSG_BLE_MODE, &bmode, 1, st);
             }
             write_status_json(opt, st);
@@ -1247,6 +1337,14 @@ static void handle_eonet_packet(int fd, struct wifid_opts *opt, struct wifid_sta
                     ble_send_status(fd, st, reply);
                 }
                 exit_setup_mode(fd, opt, st);
+                if (was_in_setup &&
+                    (st->last_wifi_data_state == (int)AX513_WAKE_EVENT_QRCODE ||
+                     st->last_wifi_data_state == (int)AX513_WAKE_EVENT_RING)) {
+                    write_acked_wake_type(opt, st->last_wifi_data_state);
+                    if (!opt->dry_net) ax513_persist_save_async();
+                } else if (was_in_setup && !opt->dry_net) {
+                    ax513_persist_save_async();
+                }
                 if (should_announce) {
                     snprintf(st->last_spoken_ip, sizeof(st->last_spoken_ip), "%s", st->ip);
                     if (voice_allowed(opt)) {
