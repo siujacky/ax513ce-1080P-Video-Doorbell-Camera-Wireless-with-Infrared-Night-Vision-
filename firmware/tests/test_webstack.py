@@ -583,10 +583,10 @@ def main():
             assert json.loads(https_db).get("speak_ip_on_connect") is True, \
                 f"{label}: expected speak_ip_on_connect=True by default"
 
-            # Verify Web UI HTML exposes Speak IP toggle + Speak IP Now + Reset All & Setup Mode
+            # Verify Web UI HTML exposes Speak IP toggle + Speak IP Now + Reset All & Setup Mode + System Erase All Settings
             st_h, _, ui_html = http_req(f"http://127.0.0.1:{http_port}/")
-            assert st_h == 200 and b'id="wifi_speak_ip"' in ui_html and b'id="wifi_speak_now"' in ui_html and b'id="wifi_reset_setup"' in ui_html, \
-                f"{label}: missing Wi-Fi Spoken IP / Setup Mode controls in Web UI HTML"
+            assert st_h == 200 and b'id="wifi_speak_ip"' in ui_html and b'id="wifi_speak_now"' in ui_html and b'id="wifi_reset_setup"' in ui_html and b'id="sys_erase_all"' in ui_html, \
+                f"{label}: missing Wi-Fi Spoken IP / System Erase All Settings controls in Web UI HTML"
 
             # Verify POST /api/doorbell action=speak_ip_off / speak_ip_now / factory_setup_reset
             st_off, _, b_off = http_req(f"http://127.0.0.1:{http_port}/api/doorbell", method="POST",

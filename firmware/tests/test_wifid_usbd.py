@@ -776,12 +776,17 @@ def test_wifid_startup_button_setup():
                     assert st["setup_mode"] == 1 and st["setup_reason"] == "startup_button" and st["connected"] == 0, f"{LABEL}: stale NET_DATA broke setup mode: {st}"
                     assert not os.path.exists(wifi_conf) and os.path.exists(qr_log) and "--setup-mode" in open(qr_log).read()
                 elif mode == "press15":
-                    # Doorbell button pressed (0x15 ev=3) during startup window -> enters Setup Mode immediately without ringing
-                    os.write(master, struct.pack("<IIB", 0x15, 1, 3))
+                    # Real XR806 silicon sends 0-byte 0x15 on front doorbell button short press!
+                    # Pressing during startup window enters Setup Mode immediately without ringing, and rejects stale connected=1 even later!
+                    os.write(master, struct.pack("<II", 0x15, 0))
+                    time.sleep(0.2)
+                    ni_stale = struct.pack("<B4B4B4B4B4B4B4B6BB", 1, 192,168,1,99, 255,255,255,0, 192,168,1,1,
+                                           192,168,1,1, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0xf0,0xb3,0xd0,0x2f,0x21,0x04, 1)
+                    os.write(master, struct.pack("<II", 0x14, len(ni_stale)) + ni_stale)
                     m1 = drain_eonet(0.45)
                     assert any(t == 0x06 for t, _ in m1) and any(t == 0x03 and p == b"\x01" for t, p in m1), f"{LABEL}: press15 missing setup mode: {m1}"
                     st = json.load(open(status_json))
-                    assert st["setup_mode"] == 1 and st["setup_reason"] == "startup_button", f"{LABEL}: press15 bad status: {st}"
+                    assert st["setup_mode"] == 1 and st["setup_reason"] == "startup_button" and st["connected"] == 0, f"{LABEL}: press15 bad status: {st}"
                     assert not os.path.exists(wifi_conf) and os.path.exists(qr_log)
                     evs = []
                     while True:
@@ -789,11 +794,11 @@ def test_wifid_startup_button_setup():
                         except BlockingIOError: break
                     assert "setup_reset" in evs and "doorbell_ring" not in evs, f"{LABEL}: unexpected events on startup button press: {evs}"
                 else:
-                    # Normal POWERON (byte 110 = 0), wait past 1s startup window, then press 0x15 -> normal doorbell_ring!
+                    # Normal POWERON (byte 110 = 0), wait past 1s startup window, then press 0-byte 0x15 -> normal doorbell_ring!
                     wdata = bytearray(137); wdata[110] = 0
                     os.write(master, struct.pack("<II", 0x03, len(wdata)) + bytes(wdata))
                     time.sleep(1.25)
-                    os.write(master, struct.pack("<IIB", 0x15, 1, 3))
+                    os.write(master, struct.pack("<II", 0x15, 0))
                     time.sleep(0.25)
                     st = json.load(open(status_json))
                     assert st["setup_mode"] == 0 and os.path.exists(wifi_conf), f"{LABEL}: post-startup ring falsely entered setup mode: {st}"

@@ -13,6 +13,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -112,11 +113,21 @@ static inline int ax513_voice_play_seq(const char *const *paths, const uint16_t 
         usleep(100000);
     }
 
-    /* Serialize overlapping voice prompts across daemons */
+    /* Serialize overlapping voice prompts across daemons & record active player PID */
     const char *lock_path = getenv("AX513_VOICE_LOCK");
     if (!lock_path || !*lock_path) lock_path = AX513_VOICE_LOCK_PATH;
     int lock_fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (lock_fd >= 0) (void)flock(lock_fd, LOCK_EX);
+    if (lock_fd >= 0) {
+        (void)flock(lock_fd, LOCK_EX);
+        if (lseek(lock_fd, 0, SEEK_SET) == 0 && ftruncate(lock_fd, 0) == 0) {
+            char pbuf[24];
+            int pn = snprintf(pbuf, sizeof(pbuf), "%ld\n", (long)getpid());
+            if (pn > 0) {
+                ssize_t wr = write(lock_fd, pbuf, (size_t)pn);
+                (void)wr;
+            }
+        }
+    }
 
     int sfd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (sfd < 0) {
@@ -254,8 +265,38 @@ static inline int ax513_voice_play_seq(const char *const *paths, const uint16_t 
     }
 
     close(sfd);
-    if (lock_fd >= 0) close(lock_fd);
+    if (lock_fd >= 0) {
+        int tr = ftruncate(lock_fd, 0);
+        (void)tr;
+        close(lock_fd);
+    }
     return sent_any ? 0 : -1;
+}
+
+/* Stop any currently playing voice child cleanly (e.g. preempt old IP speech when entering Setup Mode).
+ * Verifies flock(LOCK_EX|LOCK_NB) returns EWOULDBLOCK before signaling so a stale/recycled PID is never signaled. */
+static inline void ax513_voice_stop(void) {
+    const char *lock_path = getenv("AX513_VOICE_LOCK");
+    if (!lock_path || !*lock_path) lock_path = AX513_VOICE_LOCK_PATH;
+    int fd = open(lock_path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    if (flock(fd, LOCK_EX | LOCK_NB) == 0) {
+        /* Lock was free: no active voice player */
+        close(fd);
+        return;
+    }
+    if (errno == EWOULDBLOCK || errno == EAGAIN) {
+        char buf[32];
+        ssize_t n = read(fd, buf, sizeof(buf) - 1u);
+        if (n > 0) {
+            buf[n] = '\0';
+            long pid = strtol(buf, NULL, 10);
+            if (pid > 1 && (pid_t)pid != getpid()) {
+                (void)kill((pid_t)pid, SIGTERM);
+            }
+        }
+    }
+    close(fd);
 }
 
 /* Stream a single 16 kHz ("AX16") or raw 8 kHz mono G.711 mu-law (.ulaw) file to talk.sock. */

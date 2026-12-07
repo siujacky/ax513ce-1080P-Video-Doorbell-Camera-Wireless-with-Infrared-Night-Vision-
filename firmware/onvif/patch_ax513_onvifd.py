@@ -1329,9 +1329,16 @@ if ($('wifi_qr_btn')) $('wifi_qr_btn').onclick = async () => {
   say('msg_wifi', j, j.msg || 'Wi-Fi QR scan started');
 };
 if ($('wifi_reset_setup')) $('wifi_reset_setup').onclick = async () => {
-  if (!await ask('Clear ALL saved Wi-Fi, password, webhook, and camera settings and enter Setup Mode (QR + BLE)?', 'Reset & Setup Mode')) return;
+  if (!await ask('Erase ALL saved Wi-Fi, password, webhook, TLS, event log, and camera settings and enter Setup Mode (QR + BLE)?', 'Erase & Reset All')) return;
   const j = await post('/api/doorbell', { action: 'factory_setup_reset' });
-  say('msg_wifi', j, j.msg || 'Resetting all settings and entering Setup Mode');
+  say('msg_wifi', j, j.msg || 'All settings erased — entering Setup Mode (QR + BLE)');
+};
+if ($('sys_erase_all')) $('sys_erase_all').onclick = async () => {
+  if (!await ask('Erase ALL settings on this camera (Wi-Fi credentials, admin password, webhooks, TLS certificates, event history, and preferences) and reset to factory defaults? The camera will disconnect from Wi-Fi and enter Setup Mode.', 'Erase All Settings')) return;
+  $('sys_erase_all').disabled = true;
+  const j = await post('/api/doorbell', { action: 'factory_setup_reset' });
+  say('msg_sys_reset', j, j.msg || 'All settings erased — camera is disconnecting Wi-Fi and entering Setup Mode (QR + BLE).');
+  if (!j || !j.ok) $('sys_erase_all').disabled = false;
 };
 $('db_ble').onclick = async () => { const j = await post('/api/doorbell', { action: 'ble_pair' }); say('msg_db', j, j.msg || 'BLE setup toggled'); loadDoorbell(); };
 $('db_ble_clr').onclick = async () => { const j = await post('/api/doorbell', { action: 'ble_clear' }); say('msg_db', j, j.msg || 'BLE list cleared'); setTimeout(loadDoorbell, 300); };
@@ -2563,7 +2570,7 @@ def patch_index_html(path: str) -> None:
         '            <button class="btn sm danger" id="wifi_reset_setup" type="button">Reset All &amp; Setup Mode</button>\n'
         '          </div>\n'
         '        </div>\n'
-        '        <p class="foot">Setup Mode starts automatically when no Wi-Fi is saved, when the doorbell button is pressed during startup (first 15 seconds), or by holding the doorbell button for 10 seconds (clears all old settings and speaks “Setup mode. Looking for Wi-Fi QR code.”). If saved Wi-Fi cannot connect within 1 minute after boot, the camera announces “No Wi-Fi. Please enter setup mode.” Setup methods: lens Wi-Fi QR, offline HTML BLE/QR helper, or USB-C.</p>\n'
+        '        <p class="foot">Setup Mode starts automatically when no Wi-Fi is saved, or when you short-press the front doorbell button during startup (within 30 seconds after the brief Purple boot-ready ring flash; holding the button ~3–4 seconds triggers an XR806 hardware restart, after which you can short-press once during startup). It clears all old settings and speaks “Setup mode. Looking for Wi-Fi QR code.” If saved Wi-Fi cannot connect within 1 minute after boot, the camera announces “No Wi-Fi. Please enter setup mode.” Setup methods: lens Wi-Fi QR, offline HTML BLE/QR helper, or USB-C.</p>\n'
         '        <p class="msg" id="msg_wifi" role="status"></p>\n      </section>',
         "p_wifi spoken IP and setup mode controls",
     )
@@ -2605,8 +2612,18 @@ def patch_index_html(path: str) -> None:
     s = replace_once(
         s,
         '      <section><h2 class="hdr">Factory reset</h2>',
+        '      <section id="sys_reset_sec"><h2 class="hdr">Erase &amp; Reset All Settings</h2>'
+        '<div class="group icons">'
+        '<div class="cell"><span class="tile" style="background:#FF3B30"><svg class="ic" aria-hidden="true"><use href="#i-dot"/></svg></span>'
+        '<div class="grow"><p class="title">Factory Reset Camera</p>'
+        '<p class="subt">Erases Wi-Fi credentials, admin password, webhooks, TLS certificates, event history, and all preferences, then restores clean defaults and enters Setup Mode (QR + BLE).</p></div></div>'
+        '<div class="cell" style="justify-content:flex-end">'
+        '<button class="btn sm danger" id="sys_erase_all" type="button">Erase All Settings &amp; Reset</button>'
+        '</div></div>'
+        '<p class="foot">You can also reset at the camera anytime by short-pressing the front doorbell button during startup (within 30 seconds after the Purple boot-ready ring flash; holding the button ~3–4 seconds restarts the doorbell first).</p>'
+        '<p class="msg" id="msg_sys_reset" role="status"></p></section>\n'
         '      <section hidden><h2 class="hdr">Factory reset</h2>',
-        "hide Swann factory reset card",
+        "replace Swann factory reset with AX513CE Erase All Settings card",
     )
     # Camera Status light + Watermark footer + Password copy + bsnap noopener + Glance Battery tile + Debug tab cleanup
     s = replace_once(

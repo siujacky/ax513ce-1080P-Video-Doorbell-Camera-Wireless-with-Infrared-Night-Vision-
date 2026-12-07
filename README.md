@@ -6,7 +6,7 @@ Clean, open-source, **100% local-only** Linux firmware for the **AX513CE / AX520
 - **100% From-Scratch Static ARMv7 Userland:** 10 self-compiled static ARMv7 Cortex-A7 HF musl daemons + upstream GPLv2 BusyBox `1.36.1` (`2,048 KiB` / `3,648 KiB` LZO SquashFS — `1,600 KiB` free, zero `.so` libraries, zero copied vendor userspace binaries).
 - **Smooth 1080p @ 30 fps Video + Two-Way Wideband Audio:** Hardware H.264 Main Profile (`1920×1080` @ 30 fps + `640×360` @ 30 fps, 2 s GOP, zero frame-skipping), 16 kHz wideband speaker/mic pipeline, RTSP (`track0` H.264 + `track1` G.711 PCMU mic + `track2` ONVIF backchannel), and low-latency browser WebSockets (`HTTPS :443` / `HTTP :80`).
 - **On-Device 0.5 TOPS NPU Person Detection:** Runs the doorbell's local INT8 YOLOv5 detector on `/dev/xsnn` with hardware `/dev/osd` bounding boxes, browser overlay, ONVIF `PeopleDetect`, and local HTTPS webhooks.
-- **Zero-App Setup Mode + Twice-Spoken IPv4:** Enter Setup Mode automatically on unconfigured boot, **by pressing the doorbell button during startup (first 15 seconds)**, by holding the button for 10 seconds, or from Web Admin. Provision Wi-Fi via **Lens Wi-Fi QR Code**, **Offline Browser Web Bluetooth / QR page** (`tools/ax513_ble_setup.html`), or **USB-C** (`tools/ax513_usb.py wifi`). On every Wi-Fi connection, the doorbell clearly speaks its assigned IPv4 address **twice** over the onboard speaker until disabled in Web Admin.
+- **Zero-App Setup Mode + Twice-Spoken IPv4:** Enter Setup Mode automatically on unconfigured boot, **by short-pressing the front doorbell button during startup** (within 30 seconds after the brief Purple boot-ready ring flash; holding ~3–4 seconds hardware-restarts the doorbell first), or from **Web Admin → System → Erase All Settings & Reset**. Provision Wi-Fi via **Lens Wi-Fi QR Code**, **Offline Browser Web Bluetooth / QR page** (`tools/ax513_ble_setup.html`), or **USB-C** (`tools/ax513_usb.py wifi`). On every Wi-Fi connection, the doorbell clearly speaks its assigned IPv4 address **twice** over the onboard speaker until disabled in Web Admin.
 
 <p align="center">
   <img src="photos/Doorbell_photo_2.jpg" alt="AX513CE 1080p Wireless Video Doorbell and RF 433 MHz Indoor Chime" width="46%" />
@@ -53,8 +53,8 @@ Clean, open-source, **100% local-only** Linux firmware for the **AX513CE / AX520
 | Trigger / State | Behavior |
 | --- | --- |
 | **First Boot (No Wi-Fi saved)** | Automatically enters **Setup Mode**: enables BLE (`EKDBTR-<mac>`), starts Wi-Fi QR lens scanner (`ax513-qrsetup --setup-mode`), and speaks *"Setup mode. Looking for Wi-Fi Q R code."* |
-| **Doorbell Button Pressed During Startup (first 15 s)** | Clears all old settings (`wifi.conf`, `doorbell.conf`, `camera.conf`, auth/TLS), restores clean defaults (`speak_ip_on_connect=1`), resets XR806 Wi-Fi, and enters **Setup Mode** (works via both XR806 `wakeup_type=3` and live `0x15` button press within the first 15 s of boot; after 15 s, normal presses ring the doorbell as usual). |
-| **Physical Doorbell Hold (10 s) or Web Admin Reset** | Same full factory reset + Setup Mode entry (`POST /api/doorbell` `action=factory_setup_reset`). |
+| **Doorbell Button Short-Pressed During Startup (first 30 s)** | On startup, the front ring briefly flashes **Purple (2.5 s)** when Linux is ready. Short-pressing (`< 2 s`) the front doorbell button anytime in the first **30 s** immediately interrupts any spoken IP, clears all old settings (`wifi.conf`, `doorbell.conf`, `camera.conf`, auth/TLS, BLE cache, event history), commits clean defaults (`speak_ip_on_connect=1`), resets XR806 Wi-Fi, and enters **Setup Mode** (fast blinking Red ring). After 30 s, normal presses ring the doorbell as usual. |
+| **Front Button Hold (~3–4 s) / Web Admin System Reset** | Holding the front button for ~3–4 s triggers an XR806 hardware restart (after which a single short press during the 30 s startup window enters Setup Mode). You can also reset anytime from **Web Admin → System → Erase All Settings & Reset** (`POST /api/doorbell` `action=factory_setup_reset`). |
 | **Saved Wi-Fi Offline 1 Min After Boot** | Does **not** wipe credentials or auto-enter Setup Mode; speaks *"No Wi-Fi. Please enter setup mode."* once at 60 s. |
 | **Wi-Fi Connected** | Exits Setup Mode and speaks the assigned IPv4 address **twice** in one continuous click-free 16 kHz wideband voice stream (*"Wi-Fi connected. I P address is ... Repeat. I P address is ..."*) on **every** connect until toggled off in Web Admin (**Settings → Wi-Fi** or **Doorbell & Push**). |
 
@@ -72,7 +72,7 @@ Clean, open-source, **100% local-only** Linux firmware for the **AX513CE / AX520
 
 | Artifact | Size | SHA-256 |
 | --- | --- | --- |
-| [`release/rootfs-ax513-open.sqsh`](release/rootfs-ax513-open.sqsh) | `2,097,152 B` (`2,048 KiB` / `3,648 KiB`) | `e3bc6e85539a0278df426d633464c4b73c054a681615f92e89ccceca38a39f1e` |
+| [`release/rootfs-ax513-open.sqsh`](release/rootfs-ax513-open.sqsh) | `2,097,152 B` (`2,048 KiB` / `3,648 KiB`) | `3acbec2cff6a0701919f28bf84e4ec7488741c1ea15bf5a5c686345374f6a59b` |
 
 > **Always make and verify a full 16 MiB SPI NOR backup (`xm25qh128c_rom.bin`) before flashing for the first time.** Stock factory firmware enforces ECDSA P-256 signatures on OTA updates, so the initial migration from stock firmware requires a CH341A / SPI NOR flasher on the `XM25QH128C` chip (`mtd2` at `0x3C0000`). Once `ax513-open` is installed, all future updates work **without opening the case** over USB-C or microSD.
 

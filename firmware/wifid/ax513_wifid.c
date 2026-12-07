@@ -79,7 +79,7 @@ struct wifid_opts {
     int         oneshot_ms;     /* >0 = exit cleanly after N ms (tests) */
     int         offline_warn_s; /* 60s default: speak "No Wi-Fi. Please enter setup mode." once */
     int         button_hold_ms; /* 10000ms default: 10s doorbell hold clears settings & enters setup */
-    int         startup_btn_window_s; /* 15s default: doorbell button pressed during startup enters setup */
+    int         startup_btn_window_s; /* 30s default: doorbell button pressed during startup enters setup */
     int         setup_boot_delay_ms;
     int         setup_connect_timeout_s;
 };
@@ -160,10 +160,12 @@ struct wifid_state {
     int     had_wifi_conf_at_boot;
     int     no_wifi_warned;
     int64_t boot_ms;
+    int64_t boot_flash_until_ms;
     int64_t ring_hold_start_ms;
     int64_t ring_hold_last_ms;
     int     ring_hold_count;
     int64_t last_reset_ms;
+    int64_t last_disconnect_kick_ms;
     int     mac_applied;
     int64_t last_rx_ms;
     int64_t last_poll_ms;
@@ -495,6 +497,12 @@ static int front_led_mode_valid(const char *m) {
 
 static void front_led_resolve(const struct wifid_state *st, uint8_t *out_r, uint8_t *out_b) {
     uint8_t r = AX513_LED_OFF, b = AX513_LED_OFF;
+    /* Brief Purple (Red+Blue) boot-ready cue so user knows the exact instant Linux is listening for startup button press */
+    if (!st->setup_mode && st->boot_flash_until_ms > 0 && ax513_mono_ms() < st->boot_flash_until_ms) {
+        *out_r = AX513_LED_SOLID;
+        *out_b = AX513_LED_SOLID;
+        return;
+    }
     const char *m = st->front_led_mode[0] ? st->front_led_mode : "auto";
     if (!strcmp(m, "off")) {
         r = AX513_LED_OFF; b = AX513_LED_OFF;
@@ -554,6 +562,7 @@ static const uint8_t kBreatheLut[64] = {
  */
 static void front_led_breathe_tick(int fd, struct wifid_state *st, int64_t now) {
     if (strcmp(st->front_led_mode, "breathe_3color") != 0) return;
+    if (!st->setup_mode && st->boot_flash_until_ms > 0 && now < st->boot_flash_until_ms) return;
     if (st->last_led_breathe_ms != 0 && (now - st->last_led_breathe_ms) < 8) return;
     st->last_led_breathe_ms = now;
     if (st->breathe_t0_ms <= 0) st->breathe_t0_ms = now;
@@ -607,7 +616,8 @@ static void front_led_breathe_tick(int fd, struct wifid_state *st, int64_t now) 
 
 /* Send verified stock 2-byte EONET_MSG_LED_CTRL (0x13) to XR806 (ciapp @ 0x2759c & LedManager @ 0x390ec) */
 static void send_front_led(int fd, struct wifid_state *st, int force) {
-    if (!strcmp(st->front_led_mode, "breathe_3color")) {
+    int in_boot_flash = (!st->setup_mode && st->boot_flash_until_ms > 0 && ax513_mono_ms() < st->boot_flash_until_ms);
+    if (!in_boot_flash && !strcmp(st->front_led_mode, "breathe_3color")) {
         int64_t now = ax513_mono_ms();
         if (force || st->breathe_t0_ms == 0) {
             st->breathe_t0_ms = (now > 300) ? (now - 300) : now;
@@ -831,7 +841,7 @@ static void clear_all_old_settings(const struct wifid_opts *opt, struct wifid_st
         (void)ax513_write_file_atomic(opt->doorbell_conf, kDefaultDb, sizeof(kDefaultDb) - 1u, 0600);
     }
 
-    /* 2. Reset in-memory Wi-Fi & config state */
+    /* 2. Reset in-memory Wi-Fi, BLE cache & config state */
     st->ssid[0] = '\0';
     st->applied_ssid[0] = '\0';
     st->applied_pass[0] = '\0';
@@ -842,10 +852,14 @@ static void clear_all_old_settings(const struct wifid_opts *opt, struct wifid_st
     st->last_spoken_ip[0] = '\0';
     st->had_wifi_conf_at_boot = 0;
     st->no_wifi_warned = 0;
+    st->ble_dev_count = 0;
+    write_ble_scan_json(opt, st);
     load_doorbell_wifid_cfg(opt, st, always_on_io);
+    ax513_emit_event(opt->events_sock, opt->events_log, "events_clear");
 
     /* 3. Commit cleared defaults to read-only JFFS2 flash & reload sibling daemons */
     if (!opt->dry_net) {
+        (void)unlink(AX513_RUN_DIR "/qr_status.json");
         ax513_persist_save_async();
         signal_pid_file("/run/ax513/notifyd.pid", SIGHUP);
         signal_pid_file("/run/ax513/aid.pid", SIGHUP);
@@ -858,6 +872,7 @@ static void clear_all_old_settings(const struct wifid_opts *opt, struct wifid_st
 static void enter_setup_mode(int fd, const struct wifid_opts *opt, struct wifid_state *st,
                              const char *reason, int announce_voice, int defer_qr) {
     st->setup_mode = 1;
+    st->boot_flash_until_ms = 0;
     st->setup_waiting_connect = 0;
     snprintf(st->setup_reason, sizeof(st->setup_reason), "%.31s", (reason && reason[0]) ? reason : "setup");
     ble_set_mode(fd, opt, st, 1);
@@ -870,7 +885,7 @@ static void enter_setup_mode(int fd, const struct wifid_opts *opt, struct wifid_
         st->setup_pending_qr = 0;
         spawn_qrsetup_setup_mode(opt);
     }
-    if (!strcmp(st->front_led_mode, "auto")) send_front_led(fd, st, 0);
+    send_front_led(fd, st, 1);
     write_status_json(opt, st);
     wlog("entered setup mode (reason=%s defer_qr=%d)", st->setup_reason, st->setup_pending_qr);
 }
@@ -900,11 +915,12 @@ static void trigger_button_hold_setup_reset(int fd, const struct wifid_opts *opt
 
     wlog("setup reset triggered (%s)", reason ? reason : "button");
     stop_qrsetup_if_running();
+    ax513_voice_stop();
     clear_all_old_settings(opt, st, always_on_io);
     (void)eonet_send(fd, EONET_MSG_DISCONNECT, NULL, 0, st);
     (void)eonet_send(fd, EONET_MSG_WIFI_RESET, NULL, 0, st);
+    st->last_disconnect_kick_ms = now;
     send_pir_config(fd, st);
-    send_front_led(fd, st, 1);
     ax513_emit_event(opt->events_sock, opt->events_log, "setup_reset");
     int defer_qr = (opt->setup_boot_delay_ms > 0 && (now - st->boot_ms) < (int64_t)opt->setup_boot_delay_ms) ? 1 : 0;
     enter_setup_mode(fd, opt, st, reason ? reason : "button_hold_10s", 1, defer_qr);
@@ -1186,12 +1202,18 @@ static void handle_eonet_packet(int fd, struct wifid_opts *opt, struct wifid_sta
         memcpy(&ni, payload, sizeof(ni));
         st->wlan_mode = ni.wlan_mode;
         int raw_connected = (ni.connect_state == 1) ? 1 : 0;
-        /* Ignore stale in-flight connected=1 arriving right after a setup reset cleared wifi.conf */
-        if (raw_connected && st->setup_mode && st->ssid[0] == '\0' &&
-            st->last_reset_ms > 0 && (ax513_mono_ms() - st->last_reset_ms) < 5000LL) {
-            wlog("ignoring stale XR806 connected=1 right after setup reset (re-sending disconnect)");
+        /* While in Setup Mode with no configured SSID, NEVER accept stale XR806 connected=1 */
+        if (raw_connected && st->setup_mode && st->ssid[0] == '\0') {
+            int64_t now_ms = ax513_mono_ms();
+            wlog("ignoring stale XR806 connected=1 in setup mode (no wifi.conf saved)");
             st->connected = 0;
-            (void)eonet_send(fd, EONET_MSG_DISCONNECT, NULL, 0, st);
+            if (st->last_disconnect_kick_ms == 0 || (now_ms - st->last_disconnect_kick_ms) >= 3000LL) {
+                st->last_disconnect_kick_ms = now_ms;
+                uint8_t bmode = 1u;
+                (void)eonet_send(fd, EONET_MSG_DISCONNECT, NULL, 0, st);
+                (void)eonet_send(fd, EONET_MSG_WIFI_RESET, NULL, 0, st);
+                (void)eonet_send(fd, EONET_MSG_BLE_MODE, &bmode, 1, st);
+            }
             write_status_json(opt, st);
             break;
         }
@@ -1423,6 +1445,8 @@ static void handle_eonet_packet(int fd, struct wifid_opts *opt, struct wifid_sta
         break;
 
     default:
+        wlog("XR806 unhandled msg=0x%x len=%u b0=0x%02x",
+             msg_type, plen, (plen > 0u) ? (unsigned)payload[0] : 0u);
         break;
     }
 }
@@ -1482,6 +1506,7 @@ static void handle_wifid_ctl(int ctl_fd, int eonet_fd, struct wifid_opts *opt, s
                     st->front_led_red = (uint8_t)r;
                     st->front_led_blue = (uint8_t)b;
                 }
+                st->boot_flash_until_ms = 0;
                 st->led_alt_phase = 0;
                 st->last_led_alt_ms = ax513_mono_ms();
                 send_front_led(eonet_fd, st, 1);
@@ -1567,7 +1592,7 @@ int main(int argc, char **argv) {
         .oneshot_ms    = 0,
         .offline_warn_s = 60,
         .button_hold_ms = 10000,
-        .startup_btn_window_s = 15,
+        .startup_btn_window_s = 30,
         .setup_boot_delay_ms = 5500,
         .setup_connect_timeout_s = 25
     };
@@ -1646,15 +1671,24 @@ int main(int argc, char **argv) {
     (void)eonet_send(fd, EONET_MSG_HOST_READY, NULL, 0, &st);
     send_pir_config(fd, &st);
     (void)eonet_send(fd, EONET_MSG_CAPABILITIES, NULL, 0, &st);
+    /* Match stock ciapp @0x393aa: query 137-byte 0x03 wifi_data first so XR806 returns wakeup_type at byte 110 */
+    {
+        char probe_ssid[64] = {0};
+        int has_wifi = (ax513_conf_get(opt.wifi_conf, "ssid", probe_ssid, sizeof(probe_ssid)) && probe_ssid[0] != '\0');
+        if (has_wifi) {
+            uint8_t qmode = 0u;
+            (void)eonet_send(fd, EONET_MSG_BLE_MODE, &qmode, 1, &st);
+        }
+    }
     if (!send_wifi_credentials(fd, &opt, &st, 1)) {
         /* Condition 1: No Wi-Fi config -> enter Setup Mode (BLE + Wi-Fi QR scanner + voice prompt) */
         st.had_wifi_conf_at_boot = 0;
         enter_setup_mode(fd, &opt, &st, "no_wifi_config", 1, 1);
     } else {
         st.had_wifi_conf_at_boot = 1;
-        /* Match stock ciapp @0x393aa: query 137-byte 0x03 wifi_data so XR806 returns wakeup_type at byte 110 */
-        uint8_t qmode = 0u;
-        (void)eonet_send(fd, EONET_MSG_BLE_MODE, &qmode, 1, &st);
+        if (!opt.dry_net && opt.startup_btn_window_s > 0) {
+            st.boot_flash_until_ms = st.boot_ms + 2500LL;
+        }
     }
     send_front_led(fd, &st, 0);
     st.last_led_alt_ms = ax513_mono_ms();
@@ -1728,6 +1762,11 @@ int main(int argc, char **argv) {
         }
 
         now = ax513_mono_ms();
+        /* End 2.5s Purple boot-ready ring flash and restore user's configured front_led_mode */
+        if (st.boot_flash_until_ms > 0 && now >= st.boot_flash_until_ms) {
+            st.boot_flash_until_ms = 0;
+            send_front_led(fd, &st, 1);
+        }
         /* Deferred launch of setup-mode QR scanner once capture has initialized /dev/vps */
         if (st.setup_mode && st.setup_pending_qr && (now - st.boot_ms) >= (int64_t)opt.setup_boot_delay_ms) {
             st.setup_pending_qr = 0;
