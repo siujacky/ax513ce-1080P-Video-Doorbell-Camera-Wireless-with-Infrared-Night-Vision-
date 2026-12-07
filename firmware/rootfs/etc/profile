@@ -1,0 +1,6 @@
+# Clean non-cloud AX513CE Doorbell shell profile
+export USER=root
+export HOME=/root
+export TZ=UTC0
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/xbin:/usr/xsbin
+alias ll="ls -la"

@@ -1,0 +1,119 @@
+#!/bin/sh
+# ax513-persist-save: Commit RAM (/mnt/persist/cctv) config changes to read-only JFFS2 (/mnt/flash/cctv)
+# Flash stays mounted READ-ONLY (ro) 100% of normal runtime; only remounted rw momentarily on real diff.
+set -e
+
+RAM_DIR="${AX513_RAM_PERSIST:-/mnt/persist/cctv}"
+FLASH_MNT="${AX513_FLASH_MNT:-/mnt/flash}"
+FLASH_DIR="$FLASH_MNT/cctv"
+MOCK_MOUNT="${AX513_PERSIST_MOCK:-0}"
+LOCK_DIR="${AX513_PERSIST_LOCK:-/run/ax513/persist.lock}"
+
+[ -d "$RAM_DIR" ] || exit 0
+if [ "$MOCK_MOUNT" != "1" ]; then
+    grep -q " $FLASH_MNT " /proc/mounts 2>/dev/null || exit 0
+fi
+
+# Simple non-blocking lock directory inside root-owned /run/ax513 (atomic mkdir)
+LOCK_PARENT="${LOCK_DIR%/*}"
+[ -n "$LOCK_PARENT" ] && [ "$LOCK_PARENT" != "$LOCK_DIR" ] && mkdir -p "$LOCK_PARENT" 2>/dev/null || true
+mkdir "$LOCK_DIR" 2>/dev/null || exit 0
+cleanup() {
+    if [ "$MOCK_MOUNT" != "1" ] && [ "${REMOUNTED_RW:-0}" = "1" ]; then
+        sync
+        mount -o remount,ro "$FLASH_MNT" 2>/dev/null || true
+    fi
+    rm -rf "$LOCK_DIR"
+}
+trap cleanup EXIT INT TERM
+
+# Hash helper (doorbell BusyBox ships /usr/bin/sha3sum; host tests fall back to sha256sum)
+if sha3sum /dev/null >/dev/null 2>&1; then
+    HASH_CMD=sha3sum
+else
+    HASH_CMD=sha256sum
+fi
+hash_file() {
+    "$HASH_CMD" "$1" | awk '{print $1}'
+}
+
+# Detect if ANY file in RAM differs from flash (or was added/deleted) — zero flash writes if identical!
+DIRTY=0
+for sub in "" "/tls"; do
+    rsub="$RAM_DIR$sub"
+    fsub="$FLASH_DIR$sub"
+    [ -d "$rsub" ] || continue
+    for rf in "$rsub"/*; do
+        [ -f "$rf" ] || continue
+        bn=$(basename "$rf")
+        case "$bn" in *.tmp|*.tmp.*|*.new) continue ;; esac
+        ff="$fsub/$bn"
+        if [ ! -f "$ff" ]; then
+            DIRTY=1; break
+        fi
+        if [ "$(hash_file "$rf")" != "$(hash_file "$ff")" ]; then
+            DIRTY=1; break
+        fi
+    done
+    [ "$DIRTY" = "1" ] && break
+    if [ -d "$fsub" ]; then
+        for ff in "$fsub"/*; do
+            [ -f "$ff" ] || continue
+            bn=$(basename "$ff")
+            if [ ! -f "$rsub/$bn" ]; then
+                DIRTY=1; break
+            fi
+        done
+    fi
+    [ "$DIRTY" = "1" ] && break
+done
+
+if [ "$DIRTY" = "0" ]; then
+    exit 0
+fi
+
+# Remount flash rw ONLY for the brief atomic sync, then immediately back to ro!
+if [ "$MOCK_MOUNT" != "1" ]; then
+    mount -o remount,rw,sync "$FLASH_MNT" || exit 1
+    REMOUNTED_RW=1
+fi
+
+mkdir -p "$FLASH_DIR" "$FLASH_DIR/tls"
+chmod 700 "$FLASH_DIR" "$FLASH_DIR/tls" 2>/dev/null || true
+
+CHANGED=0
+for sub in "" "/tls"; do
+    rsub="$RAM_DIR$sub"
+    fsub="$FLASH_DIR$sub"
+    [ -d "$rsub" ] || continue
+    mkdir -p "$fsub"
+    for rf in "$rsub"/*; do
+        [ -f "$rf" ] || continue
+        bn=$(basename "$rf")
+        case "$bn" in *.tmp|*.tmp.*|*.new) continue ;; esac
+        ff="$fsub/$bn"
+        NEED=0
+        if [ ! -f "$ff" ]; then
+            NEED=1
+        elif [ "$(hash_file "$rf")" != "$(hash_file "$ff")" ]; then
+            NEED=1
+        fi
+        if [ "$NEED" = "1" ]; then
+            cp -p "$rf" "$ff.tmp"
+            mv "$ff.tmp" "$ff"
+            chmod 600 "$ff" 2>/dev/null || true
+            CHANGED=$((CHANGED + 1))
+        fi
+    done
+    for ff in "$fsub"/*; do
+        [ -f "$ff" ] || continue
+        bn=$(basename "$ff")
+        case "$bn" in *.tmp|*.tmp.*|*.new) rm -f "$ff"; continue ;; esac
+        if [ ! -f "$rsub/$bn" ]; then
+            rm -f "$ff"
+            CHANGED=$((CHANGED + 1))
+        fi
+    done
+done
+
+echo "ax513-persist-save: committed $CHANGED file(s) to $FLASH_DIR (remounting ro)"

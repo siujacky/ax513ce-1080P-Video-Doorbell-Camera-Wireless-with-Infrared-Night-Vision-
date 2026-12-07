@@ -1,0 +1,84 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# S99tlsd: On-camera HTTPS + WSS (:443) TLS front-end with self-generated ECDSA P-256 CA + SAN leaf cert.
+# Runs unprivileged (uid 65534) after binding :443; regenerates leaf cert if LAN IP or hostname changes.
+BIN=/usr/sbin/cctv-tlsd
+PID=/run/cctv-tlsd.pid
+SUP=/run/cctv-tlsd.sup.pid
+LOGD=/var/log/tlsd
+CERTDIR=/mnt/persist/cctv/tls
+PUBCA=/tmp/cctv-ca.crt
+CONF=/mnt/persist/cctv/camera.conf
+
+get_name() {
+  n=$(sed -n 's/^name=\([a-z0-9-]*\)$/\1/p' "$CONF" 2>/dev/null | sed -n '$p')
+  [ -n "$n" ] && echo "$n" || hostname 2>/dev/null || echo cctv
+}
+
+get_ip() {
+  ifconfig wlan0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p'
+}
+
+supervise() {
+  echo $$ > "$SUP"
+  # Wait up to 60 s for wlan0 IP (AP or DHCP) so initial leaf SAN matches the camera's IP
+  i=0
+  while [ $i -lt 60 ]; do
+    [ -n "$(get_ip)" ] && break
+    sleep 1
+    i=$((i + 1))
+  done
+  mkdir -p "$LOGD" /run
+  printf 's32768\nn1\n' > "$LOGD/config"
+  while :; do
+    nm=$(get_name)
+    cur_ip=$(get_ip)
+    rm -f "$PID"
+    sh -c 'echo $$ > "$1"; echo 800 > /proc/self/oom_score_adj 2>/dev/null || true; shift; exec "$@"' _ "$PID" \
+      nice -n 5 "$BIN" --cert-dir "$CERTDIR" --pub-ca "$PUBCA" --listen 0.0.0.0:443 \
+      --http-backend 127.0.0.1:80 --ws-backend 127.0.0.1:8081 --name "$nm" --uid 65534 2>&1 | svlogd -tt "$LOGD" &
+    pipe_p=$!
+    j=0
+    while [ $j -lt 20 ] && [ ! -s "$PID" ]; do sleep 1; j=$((j + 1)); done
+    p=$(cat "$PID" 2>/dev/null)
+    # Watch for IP or hostname changes (e.g. AP 192.168.4.1 -> LAN DHCP) so leaf SAN stays current
+    while [ -n "$p" ] && kill -0 "$p" 2>/dev/null; do
+      [ -f "$SUP" ] || { kill "$p" 2>/dev/null; exit 0; }
+      sleep 5
+      new_ip=$(get_ip)
+      new_nm=$(get_name)
+      if [ -n "$new_ip" ] && [ "$new_ip" != "$cur_ip" ]; then
+        kill "$p" 2>/dev/null
+        break
+      fi
+      if [ "$new_nm" != "$nm" ]; then
+        kill "$p" 2>/dev/null
+        break
+      fi
+    done
+    wait "$pipe_p" 2>/dev/null
+    [ -f "$SUP" ] || exit 0
+    sleep 1
+  done
+}
+
+start() {
+  [ -x "$BIN" ] || exit 0
+  [ -f "$SUP" ] && kill -0 "$(cat "$SUP" 2>/dev/null)" 2>/dev/null && exit 0
+  supervise </dev/null >/dev/null 2>&1 &
+  echo "[sd] cctv-tlsd started (:443 HTTPS+WSS)"
+}
+
+stop() {
+  sp=$(cat "$SUP" 2>/dev/null); rm -f "$SUP"
+  [ -n "$sp" ] && kill "$sp" 2>/dev/null
+  p=$(cat "$PID" 2>/dev/null); rm -f "$PID"
+  [ -n "$p" ] && kill "$p" 2>/dev/null
+}
+
+case "$1" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; sleep 1; start ;;
+esac
+exit 0

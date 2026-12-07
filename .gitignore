@@ -1,0 +1,23 @@
+# Compiled binaries & build intermediates
+firmware/out/
+build/
+*.o
+*.d
+*.tmp
+__pycache__/
+*.pyc
+.DS_Store
+
+# Never commit stock vendor SPI NOR dumps, full 16 MiB ROM images, or personal credentials
+*.bin
+!firmware/voice/*.ulaw
+xm25qh128c_rom.bin
+wifi.txt
+wifi.conf
+doorbell.conf
+camera.conf
+*.key
+*.pem
+*.crt
+extracted/
+partitions/

@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="text-scale" content="scale">
+<title>Camera Swagger / OpenAPI Docs</title>
+<style>
+:root{color-scheme:light dark;--bg:#F2F2F7;--card:#FFF;--fg:#1C1C1E;--sub:#636366;--line:#D1D1D6;--blue:#007AFF;--green:#248A3D;--orange:#C93400;--red:#D70015;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--r:12px}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1C1C1E;--fg:#F2F2F7;--sub:#98989D;--line:#38383A;--blue:#0A84FF;--green:#30D158;--orange:#FF9F0A;--red:#FF453A}}
+*{box-sizing:border-box}
+:focus-visible{outline:3px solid rgba(0,122,255,.55);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px}
+.pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(0,122,255,.14);color:var(--blue)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a.btn,button.btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:6px 11px;border-radius:8px;font:600 12.5px/1.2 inherit;cursor:pointer;text-decoration:none}
+button.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.btn:hover,a.btn:hover{opacity:.88}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:14px}
+.desc{color:var(--sub);white-space:pre-line;font-size:13px;margin:8px 0 0}
+.search{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font:14px inherit;margin-bottom:14px}
+h2.tag{margin:18px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub)}
+details.op{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin-bottom:8px;overflow:hidden}
+details.op summary{list-style:none;cursor:pointer;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+details.op summary::-webkit-details-marker{display:none}
+.m{font:700 11px/1 var(--mono);padding:4px 8px;border-radius:6px;text-transform:uppercase;min-width:52px;text-align:center}
+.m-get{background:rgba(36,138,61,.16);color:var(--green)}
+.m-post{background:rgba(0,122,255,.16);color:var(--blue)}
+.path{font:600 13.5px var(--mono)}
+.sum{color:var(--sub);font-size:13px;flex:1;min-width:160px}
+.opid{font:11.5px var(--mono);color:var(--sub);opacity:.85}
+.body{border-top:1px solid var(--line);padding:12px 14px;background:rgba(128,128,128,.04)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:10px 0}
+label.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--sub)}
+label.fld b{color:var(--fg);font-family:var(--mono);font-size:12px}
+input.inp,select.inp,textarea.inp{padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font:12.5px var(--mono)}
+.act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+pre.out{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.07));font:12px/1.45 var(--mono);overflow:auto;max-height:320px;white-space:pre-wrap;word-break:break-word}
+.st{font:700 12px var(--mono);padding:2px 7px;border-radius:6px}
+.st-ok{background:rgba(36,138,61,.18);color:var(--green)}
+.st-err{background:rgba(215,0,21,.18);color:var(--red)}
+img.snap{max-width:100%;max-height:280px;border-radius:8px;margin-top:10px;border:1px solid var(--line)}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1;visibility:visible}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="title">Camera OpenAPI</span> <span class="pill" id="ver">v0.10</span></h1>
+  <div class="bar">
+    <a class="btn" href="/">← Camera UI</a>
+    <a class="btn" href="/openapi.json" target="_blank" rel="noopener noreferrer">openapi.json</a>
+    <button class="btn" id="copySpec" type="button">Copy OpenAPI URL</button>
+  </div>
+</header>
+<main>
+  <div class="card">
+    <div><strong id="baseUrl"></strong> <span class="pill">OpenAPI 3.0.3 · Offline Swagger UI</span></div>
+    <p class="desc" id="infoDesc">Loading /openapi.json…</p>
+  </div>
+  <label class="sr-only" for="q">Filter API endpoints</label>
+  <input class="search" id="q" type="search" placeholder="Filter endpoints, tags, or operationId (e.g. ptz, audio, snapshot, adopt, vf, rawisp)…">
+  <div id="list"></div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let SPEC = null;
+const blobUrls = new Set();
+function revokeAllBlobs(){for(const u of blobUrls) URL.revokeObjectURL(u); blobUrls.clear();}
+addEventListener('pagehide', revokeAllBlobs);
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800);}
+async function copy(s){const prev=document.activeElement;try{await navigator.clipboard.writeText(s);toast('Copied');}catch{const ta=document.createElement('textarea');ta.value=s;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();if(prev&&prev.focus)prev.focus();toast('Copied');}}
+$('baseUrl').textContent = location.origin;
+$('copySpec').onclick = () => copy(location.origin + '/openapi.json');
+
+function formSchema(op){
+  const c = op.requestBody && op.requestBody.content;
+  if (!c) return null;
+  if (c['application/x-www-form-urlencoded']) return {kind:'form', schema:c['application/x-www-form-urlencoded'].schema};
+  if (c['application/octet-stream']) return {kind:'binary', schema:c['application/octet-stream'].schema};
+  return null;
+}
+
+function buildCurl(method, path, vals, kind){
+  const u = location.origin + path;
+  if (method === 'GET') return `curl -sk "${u}"`;
+  if (kind === 'binary') return `curl -sk -X POST -H "X-CCTV-Request: 1" --data-binary @rootfs.sq "${u}"`;
+  const p = new URLSearchParams();
+  for (const [k,v] of Object.entries(vals)) if (v !== '') p.set(k, v);
+  const body = p.toString();
+  return `curl -sk -X POST -H "X-CCTV-Request: 1"${body ? ` -d "${body}"` : ''} "${u}"`;
+}
+
+function render(filter){
+  revokeAllBlobs();
+  const root = $('list'); root.replaceChildren();
+  if (!SPEC) return;
+  const f = (filter || '').trim().toLowerCase();
+  const byTag = new Map();
+  for (const t of (SPEC.tags || [])) byTag.set(t.name, []);
+  for (const [path, item] of Object.entries(SPEC.paths || {})){
+    for (const method of ['get','post']){
+      const op = item[method]; if (!op) continue;
+      const tag = (op.tags && op.tags[0]) || 'General';
+      const hay = `${method} ${path} ${op.operationId||''} ${op.summary||''} ${op.description||''} ${tag}`.toLowerCase();
+      if (f && !hay.includes(f)) continue;
+      if (!byTag.has(tag)) byTag.set(tag, []);
+      byTag.get(tag).push({method:method.toUpperCase(), path, op});
+    }
+  }
+  const mkSpan = (cls, txt) => { const s = document.createElement('span'); s.className = cls; s.textContent = txt; return s; };
+  for (const [tag, ops] of byTag.entries()){
+    if (!ops.length) continue;
+    const h = document.createElement('h2'); h.className = 'tag'; h.textContent = `${tag} (${ops.length})`; root.appendChild(h);
+    for (const {method, path, op} of ops){
+      const d = document.createElement('details'); d.className = 'op';
+      const sm = document.createElement('summary');
+      sm.append(
+        mkSpan(`m m-${method.toLowerCase()}`, method),
+        mkSpan('path', path),
+        mkSpan('sum', op.summary || ''),
+        mkSpan('opid', op.operationId || '')
+      );
+      d.appendChild(sm);
+
+      const bd = document.createElement('div'); bd.className = 'body';
+      if (op.description){ const p=document.createElement('p'); p.className='desc'; p.style.margin='0 0 10px'; p.textContent=op.description; bd.appendChild(p); }
+
+      const fs = formSchema(op);
+      const inputs = {};
+      if (fs && fs.kind === 'form' && fs.schema && fs.schema.properties){
+        const g = document.createElement('div'); g.className = 'grid';
+        const reqs = new Set(fs.schema.required || []);
+        for (const [k, prop] of Object.entries(fs.schema.properties)){
+          const lb = document.createElement('label'); lb.className = 'fld';
+          const b = document.createElement('b'); b.textContent = k + (reqs.has(k) ? ' *' : '');
+          lb.appendChild(b);
+          if (prop.description){ const s=document.createElement('span'); s.textContent=prop.description; lb.appendChild(s); }
+          let el;
+          if (prop.enum){
+            el = document.createElement('select'); el.className = 'inp';
+            const opt0 = document.createElement('option'); opt0.value=''; opt0.textContent='(unset)'; el.appendChild(opt0);
+            for (const ev of prop.enum){ const o=document.createElement('option'); o.value=String(ev); o.textContent=String(ev); el.appendChild(o); }
+          } else {
+            el = document.createElement('input'); el.className = 'inp';
+            el.placeholder = prop.example !== undefined ? String(prop.example) : (prop.default !== undefined ? String(prop.default) : (prop.type || 'string'));
+          }
+          inputs[k] = el;
+          lb.appendChild(el);
+          g.appendChild(lb);
+        }
+        bd.appendChild(g);
+      } else if (fs && fs.kind === 'binary'){
+        const p = document.createElement('p'); p.className='desc'; p.textContent='Binary body (application/octet-stream). Use curl or the OTA uploader in Settings.'; bd.appendChild(p);
+      }
+
+      const act = document.createElement('div'); act.className = 'act';
+      const runBtn = document.createElement('button'); runBtn.type='button'; runBtn.className='btn pri'; runBtn.textContent = 'Execute';
+      const curlBtn = document.createElement('button'); curlBtn.type='button'; curlBtn.className='btn'; curlBtn.textContent = 'Copy curl';
+      const stSpan = document.createElement('span');
+      act.appendChild(runBtn); act.appendChild(curlBtn); act.appendChild(stSpan);
+      bd.appendChild(act);
+
+      const out = document.createElement('pre'); out.className='out'; out.hidden = true; bd.appendChild(out);
+      const img = document.createElement('img'); img.className='snap'; img.alt = `Response image from ${path}`; img.hidden = true; bd.appendChild(img);
+      let snapUrl = '';
+
+      const getVals = () => { const v={}; for (const [k,el] of Object.entries(inputs)) v[k]=el.value; return v; };
+      curlBtn.onclick = () => copy(buildCurl(method, path, getVals(), fs && fs.kind));
+      if (fs && fs.kind === 'binary'){ runBtn.disabled = true; runBtn.title = 'Upload binary via curl or Settings -> OTA'; }
+      runBtn.onclick = async () => {
+        runBtn.disabled = true; stSpan.replaceChildren(); out.hidden = false; img.hidden = true; out.textContent = 'Requesting…';
+        try {
+          const opts = {method, credentials:'same-origin', headers:{}};
+          if (method === 'POST'){
+            opts.headers['X-CCTV-Request'] = '1';
+            opts.headers['Content-Type'] = 'application/x-www-form-urlencoded';
+            const p = new URLSearchParams();
+            for (const [k,v] of Object.entries(getVals())) if (v !== '') p.set(k, v);
+            opts.body = p.toString();
+          }
+          const r = await fetch(path, opts);
+          stSpan.replaceChildren(mkSpan(`st ${r.ok?'st-ok':'st-err'}`, `HTTP ${r.status}`));
+          const ct = r.headers.get('content-type') || '';
+          if (ct.startsWith('image/')){
+            const blob = await r.blob();
+            if (snapUrl) { URL.revokeObjectURL(snapUrl); blobUrls.delete(snapUrl); }
+            snapUrl = URL.createObjectURL(blob); blobUrls.add(snapUrl);
+            img.src = snapUrl; img.hidden = false;
+            out.textContent = `${ct} (${blob.size} bytes)`;
+          } else {
+            const txt = await r.text();
+            try { out.textContent = JSON.stringify(JSON.parse(txt), null, 2); } catch { out.textContent = txt; }
+          }
+        } catch (e){
+          stSpan.replaceChildren(mkSpan('st st-err', 'ERR'));
+          out.textContent = String(e);
+        } finally { runBtn.disabled = false; }
+      };
+
+      d.appendChild(bd);
+      root.appendChild(d);
+    }
+  }
+}
+
+$('q').oninput = e => render(e.target.value);
+fetch('/openapi.json', {credentials:'same-origin'}).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(s => {
+  SPEC = s;
+  $('title').textContent = (s.info && s.info.title) || 'Camera OpenAPI';
+  $('ver').textContent = (s.info && s.info.version) || 'v0.10';
+  $('infoDesc').textContent = (s.info && s.info.description) || '';
+  render('');
+}).catch(e => { $('infoDesc').textContent = 'Failed to load /openapi.json: ' + e; });
+</script>
+</body>
+</html>

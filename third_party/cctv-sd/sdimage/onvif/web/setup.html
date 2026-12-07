@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Camera setup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 30 30'%3E%3Crect x='-3' y='-3' width='30' height='30' rx='7' fill='%231C1C1E'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='6.5' width='13' height='11' rx='2.5'/%3E%3Cpath d='M15.5 10.5l5-3v9l-5-3z'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:#F2F2F7;--card:#FFFFFF;--fill:#E9E9EE;--text:#1C1C1E;--sub:#6E6E73;--sep:rgba(60,60,67,.2);--accent:#0071E3;--link:#0066CC;--green:#248A3D;--warn:#B25000;--warntint:rgba(178,80,0,.1);--red:#D70015}
+@media (prefers-color-scheme:dark){:root{--bg:#000000;--card:#1C1C1E;--fill:#2C2C2E;--text:#F5F5F7;--sub:#98989F;--sep:rgba(84,84,88,.55);--link:#2997FF;--green:#30D158;--warn:#FF9F0A;--warntint:rgba(255,159,10,.14);--red:#FF6961}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.29 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+p,h1,h2,ol{margin:0}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--link)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid rgba(0,113,227,.55);outline-offset:2px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{max-width:520px;margin:0 auto;padding:max(36px,env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:24px}
+.hero{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.appicon{width:64px;height:64px;border-radius:16px;background:var(--accent);color:#FFFFFF;display:flex;align-items:center;justify-content:center}
+h1{font-size:28px;line-height:34px;font-weight:700}
+.lead{font-size:15px;line-height:20px;color:var(--sub);max-width:320px}
+.hdr{font-size:13px;color:var(--sub);text-transform:uppercase;letter-spacing:.02em;padding:0 16px 7px}
+.foot{font-size:13px;line-height:1.38;color:var(--sub);padding:7px 16px 0}
+.group{background:var(--card);border-radius:12px;overflow:hidden}
+.cell{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:9px 16px}
+.cell+.cell::before,.net+.net::before,.net+.cell::before,.more+.cell::before,.cell+.more::before,#aps+.cell::before,#more_box>.cell:first-child::before,#fixed_box>.cell:first-child::before{content:"";position:absolute;top:0;right:0;left:16px;border-top:1px solid var(--sep)}
+.net{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:0 16px;border:0;background:transparent;font-size:17px;text-align:left;cursor:pointer}
+.net:hover,.more:hover{background:rgba(127,127,127,.08)}
+.net .chk{width:20px;flex:none;color:var(--link);display:flex}
+.net .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars{width:20px;height:14px;flex:none}
+.lbl{font-size:17px;line-height:22px;flex:none}
+.field{flex:1;min-width:0;border:0;background:transparent;font-size:17px;line-height:22px;color:var(--text);text-align:right;padding:2px 0;outline:none}
+.field::placeholder{color:var(--sub);opacity:1}
+.field:focus{color:var(--link)}
+select.field{appearance:none;-webkit-appearance:none;cursor:pointer;text-align-last:right;max-width:62%}
+.sw{position:relative;width:51px;height:31px;border-radius:16px;border:0;padding:0;background:var(--fill);flex:none;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#FFFFFF;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:left .2s}
+.sw.on{background:var(--green)}.sw.on::after{left:22px}
+.more{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 16px;border:0;background:transparent;font-size:17px;color:var(--link);cursor:pointer}
+.more .ic{width:13px;height:13px;stroke-width:2.6;transition:transform .2s}
+.more[aria-expanded=true] .ic{transform:rotate(90deg)}
+.iconbtn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-8px -12px -8px 0;border:0;border-radius:10px;background:transparent;color:var(--link);cursor:pointer;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--accent);color:#FFFFFF;font-size:17px;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--warntint);color:var(--warn);font-size:15px;line-height:20px;font-weight:500}
+.err{color:var(--red);font-size:15px;font-weight:600;text-align:center;min-height:0}
+.done{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-top:30px}
+.okmark{width:84px;height:84px;border-radius:50%;background:var(--green);color:#FFFFFF;display:flex;align-items:center;justify-content:center}
+.steps{list-style:none;padding:0}
+.step{position:relative;display:flex;gap:14px;padding:14px 16px;font-size:16px;line-height:22px}
+.step+.step::before{content:"";position:absolute;top:0;right:0;left:56px;border-top:1px solid var(--sep)}
+.n{width:26px;height:26px;border-radius:50%;background:var(--fill);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V13M12 16.4v.2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<main id="form_view">
+  <header class="hero">
+    <span class="appicon"><svg class="ic" style="width:34px;height:34px;stroke-width:1.8"><use href="#i-video"/></svg></span>
+    <h1>Set Up Your Camera</h1>
+    <p class="lead">Choose the Wi-Fi network this camera should join.</p>
+    <p style="font-size:13px;color:var(--sub)"><span id="cam_name">…</span> · <span id="mac"></span> · <span id="fw"></span></p>
+  </header>
+
+  <div class="banner" id="last_error" role="alert" hidden><svg class="ic" style="margin-top:1px"><use href="#i-alert"/></svg><span id="last_error_t"></span></div>
+
+  <section>
+    <h2 class="hdr">Networks</h2>
+    <div class="group">
+      <div id="aps"><div class="cell"><p style="color:var(--sub)">Looking for networks…</p></div></div>
+      <div class="cell"><label class="lbl" for="ssid">Network</label><input id="ssid" class="field" maxlength="32" placeholder="Pick above or type" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    </div>
+    <p class="foot">Networks the camera found when it started. Not listed? Type the name. Only 2.4 GHz networks work.</p>
+  </section>
+
+  <section>
+    <div class="group">
+      <div class="cell"><label class="lbl" for="pass">Password</label><input id="pass" class="field" type="password" maxlength="63" autocomplete="off" placeholder="8 to 63 characters"><button class="iconbtn" id="show" type="button" aria-label="Show the password" aria-pressed="false"><svg class="ic"><use href="#i-eye"/></svg></button></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="group">
+      <button class="more" id="more" type="button" aria-expanded="false" aria-controls="more_box"><svg class="ic"><use href="#i-next"/></svg>More options</button>
+      <div id="more_box" hidden>
+        <div class="cell"><label class="lbl" for="name">Camera name</label><input id="name" class="field" maxlength="32" autocapitalize="off" pattern="[a-z0-9\-]+" spellcheck="false"></div>
+        <div class="cell"><label class="lbl" for="tz">Time zone</label><select id="tz" class="field"></select></div>
+        <div class="cell"><label class="lbl" for="label">Video label</label><input id="label" class="field" maxlength="24" pattern="[A-Za-z0-9 ._:#\(\)\-]*" autocapitalize="characters" placeholder="e.g. FRONT DOOR"></div>
+        <div class="cell"><label class="lbl" for="admin_pass">Camera password</label><input id="admin_pass" class="field" type="password" maxlength="64" autocomplete="new-password" placeholder="Optional, 8+"></div>
+        <div class="cell"><p class="lbl" style="flex:1">Fixed IP address</p><button class="sw" id="fixed" type="button" role="switch" aria-checked="false" aria-label="Fixed IP address"></button></div>
+        <div id="fixed_box" hidden>
+          <div class="cell"><label class="lbl" for="ip">Address</label><input id="ip" class="field" placeholder="192.168.1.50" inputmode="decimal"></div>
+          <div class="cell"><label class="lbl" for="mask">Netmask</label><input id="mask" class="field" value="255.255.255.0" inputmode="decimal"></div>
+          <div class="cell"><label class="lbl" for="gw">Router</label><input id="gw" class="field" placeholder="192.168.1.1" inputmode="decimal"></div>
+          <div class="cell"><label class="lbl" for="dns">DNS</label><input id="dns" class="field" placeholder="192.168.1.1" inputmode="decimal"></div>
+        </div>
+      </div>
+    </div>
+    <p class="foot">The camera password protects its web page and ONVIF. You can also set it later.</p>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:10px">
+    <button id="save" class="btn" type="button">Connect</button>
+    <p id="msg" class="err" role="status"></p>
+    <p class="foot" style="text-align:center">If the camera cannot join, this hotspot comes back in about 2 minutes and tells you why.</p>
+  </section>
+</main>
+
+<main id="done_view" hidden>
+  <header class="done">
+    <span class="okmark"><svg class="ic" style="width:44px;height:44px;stroke-width:2.6"><use href="#i-check"/></svg></span>
+    <h1>The camera is joining “<span id="d_ssid"></span>”</h1>
+  </header>
+  <section>
+    <ol class="group steps">
+      <li class="step"><span class="n">1</span><p>Rejoin your home Wi-Fi on this phone.</p></li>
+      <li class="step"><span class="n">2</span><p>In about a minute, open <a id="d_url" href="#"></a><span id="d_ip"></span>.</p></li>
+      <li class="step"><span class="n">3</span><p>The camera also appears in your router’s device list as <b id="d_name"></b>.</p></li>
+    </ol>
+    <p class="foot">If it cannot join, for example because of a wrong password, this setup hotspot comes back within about two minutes and tells you what went wrong.</p>
+  </section>
+</main>
+
+<script>
+const $ = i => document.getElementById(i);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function get(u) { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+async function post(u, data) {
+  try {
+    const r = await fetch(u, { method: 'POST', headers: { 'X-CCTV-Request': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
+                               body: new URLSearchParams(data) });
+    return await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+  } catch (e) { return { error: 'camera not reachable' }; }
+}
+const TZ = {
+  'UTC': 'UTC0', 'America/New_York': 'EST5EDT,M3.2.0,M11.1.0', 'America/Chicago': 'CST6CDT,M3.2.0,M11.1.0',
+  'America/Denver': 'MST7MDT,M3.2.0,M11.1.0', 'America/Phoenix': 'MST7', 'America/Los_Angeles': 'PST8PDT,M3.2.0,M11.1.0',
+  'America/Anchorage': 'AKST9AKDT,M3.2.0,M11.1.0', 'Pacific/Honolulu': 'HST10', 'America/Toronto': 'EST5EDT,M3.2.0,M11.1.0',
+  'Europe/London': 'GMT0BST,M3.5.0/1,M10.5.0', 'Europe/Paris': 'CET-1CEST,M3.5.0,M10.5.0/3', 'Europe/Berlin': 'CET-1CEST,M3.5.0,M10.5.0/3',
+  'Asia/Hong_Kong': 'HKT-8', 'Asia/Shanghai': 'CST-8', 'Asia/Taipei': 'CST-8', 'Asia/Singapore': '<+08>-8', 'Asia/Tokyo': 'JST-9',
+  'Asia/Kolkata': 'IST-5:30', 'Australia/Sydney': 'AEST-10AEDT,M10.1.0,M4.1.0/3', 'Pacific/Auckland': 'NZST-12NZDT,M9.5.0,M4.1.0/3'
+};
+function fixedTz(o) {
+  const a = Math.abs(o), h = Math.floor(a / 60), m = a % 60, p = n => String(n).padStart(2, '0');
+  return '<' + (o < 0 ? '-' : '+') + p(h) + (m ? p(m) : '') + '>' + (o > 0 ? '-' : '') + h + (m ? ':' + p(m) : '');
+}
+const iana = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
+const myTz = TZ[iana] || fixedTz(-new Date().getTimezoneOffset());
+for (const [k, v] of Object.entries(TZ)) $('tz').add(new Option(k, v));
+if (!TZ[iana]) $('tz').add(new Option(iana, myTz));
+$('tz').value = myTz;
+
+function bars(dbm) {
+  const n = dbm >= -60 ? 4 : dbm >= -70 ? 3 : dbm >= -80 ? 2 : 1, o = k => n >= k ? 1 : .25;
+  return '<svg class="bars" viewBox="0 0 20 14" role="img" aria-label="Signal ' + ['', 'weak', 'fair', 'good', 'excellent'][n] + '">' +
+    '<rect x="0" y="10" width="3.5" height="4" rx="1" fill="currentColor"/><rect x="5.5" y="7" width="3.5" height="7" rx="1" fill="currentColor" opacity="' + o(2) + '"/>' +
+    '<rect x="11" y="3.5" width="3.5" height="10.5" rx="1" fill="currentColor" opacity="' + o(3) + '"/><rect x="16.5" y="0" width="3.5" height="14" rx="1" fill="currentColor" opacity="' + o(4) + '"/></svg>';
+}
+let aps = [];
+function mark() {                                   // checkmark on the network whose name is in the field
+  const cur = $('ssid').value;
+  $('aps').querySelectorAll('[data-i]').forEach(b => {
+    const on = aps[b.dataset.i].ssid === cur;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.querySelector('.chk').innerHTML = on ? '<svg class="ic" style="width:18px;height:18px;stroke-width:2.6"><use href="#i-check"/></svg>' : '';
+  });
+}
+function showAps() {
+  $('aps').innerHTML = aps.map((a, i) => '<button class="net" type="button" data-i="' + i + '" aria-pressed="false"><span class="chk"></span><span class="nm">' + esc(a.ssid) + '</span>' +
+    (a.security ? '<svg class="ic" style="width:14px;height:14px;stroke-width:2.4;color:var(--sub)" role="img" aria-label="Password protected"><use href="#i-lock"/></svg>' : '') +
+    bars(a.signal) + '</button>').join('') || '<div class="cell"><p style="color:var(--sub)">No networks found. Type the name below.</p></div>';
+  $('aps').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { $('ssid').value = aps[b.dataset.i].ssid; mark(); $('pass').focus(); });
+  mark();
+}
+$('ssid').oninput = mark;
+async function load() {
+  const r = await get('/api/setup/info');
+  if (!r) { $('aps').innerHTML = '<div class="cell"><p style="color:var(--sub)">The camera is not answering. Reload this page.</p></div>'; return; }
+  $('cam_name').textContent = r.name; $('mac').textContent = r.mac; $('fw').textContent = r.firmware;
+  if (!$('name').value) $('name').value = r.name;
+  if (r.last_error) { $('last_error_t').textContent = r.last_error; $('last_error').hidden = false; }
+  aps = r.aps || []; showAps();
+}
+$('show').onclick = () => {
+  const s = $('pass').type === 'password';
+  $('pass').type = s ? 'text' : 'password'; $('show').setAttribute('aria-pressed', s ? 'true' : 'false');
+};
+$('more').onclick = () => {
+  const open = $('more_box').hidden;
+  $('more_box').hidden = !open; $('more').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+$('fixed').onclick = () => {
+  const on = $('fixed').getAttribute('aria-checked') !== 'true';
+  $('fixed').setAttribute('aria-checked', on ? 'true' : 'false'); $('fixed').classList.toggle('on', on);
+  $('fixed_box').hidden = !on;
+};
+$('save').onclick = async () => {
+  const ssid = $('ssid').value, pass = $('pass').value, ap = $('admin_pass').value;
+  if (!ssid) { $('msg').textContent = 'Pick or type your Wi-Fi network name'; return; }
+  if (pass && (pass.length < 8 || pass.length > 63)) { $('msg').textContent = 'Wi-Fi passwords are 8 to 63 characters'; return; }
+  if (ap && ap.length < 8) { $('msg').textContent = 'Camera password: at least 8 characters, or leave it empty'; return; }
+  const fixed = $('fixed').getAttribute('aria-checked') === 'true';
+  const d = { ssid, password: pass, name: $('name').value.trim().toLowerCase(), tz: $('tz').value,
+              epoch: Math.floor(Date.now() / 1000) };
+  if (ap) d.admin_pass = ap;
+  if ($('label').value.trim()) d.label = $('label').value.trim();
+  if (fixed) Object.assign(d, { net_mode: 'static', ip: $('ip').value.trim(), mask: $('mask').value.trim(),
+                                gw: $('gw').value.trim(), dns: $('dns').value.trim() });
+  $('save').disabled = true; $('msg').textContent = '';
+  const j = await post('/api/setup', d);
+  $('save').disabled = false;
+  if (!j.ok) { $('msg').textContent = j.error || 'failed'; return; }
+  $('d_ssid').textContent = ssid; $('d_name').textContent = j.name;
+  $('d_url').textContent = $('d_url').href = 'http://' + j.name + '.local/';
+  $('d_ip').textContent = d.ip ? ' (or http://' + d.ip + '/)' : '';
+  $('form_view').hidden = true; $('done_view').hidden = false;
+  window.scrollTo(0, 0);
+};
+load();
+</script>
+</body>
+</html>

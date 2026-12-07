@@ -1,0 +1,39 @@
+Dual License Notice — AX513CE 1080p Wireless Video Doorbell Open Local Firmware (`ax513-open`)
+
+1. Original AX513CE userspace daemons, Web UI patches, build scripts, host utilities,
+   and documentation in `firmware/`, `tools/`, and `third_party/cctv-sd/` are licensed
+   under the MIT License (unless an individual file specifies otherwise via its
+   SPDX-License-Identifier header):
+
+   MIT License
+   Copyright (c) 2026 AX513CE Open Doorbell & cctv-sd contributors
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+2. BusyBox 1.36.1 (built from upstream source by `tools/build_busybox.sh` and included
+   in prebuilt SquashFS releases) is licensed under the GNU General Public License v2.0
+   only (GPL-2.0-only). Upstream source tarball:
+   https://busybox.net/downloads/busybox-1.36.1.tar.bz2
+   (SHA-256: b8cc24c9574d809e7279c3be349795c5d5ceb6fdf19ca709f80cde50e47de314)
+   Complete build recipe & configuration are provided in `tools/build_busybox.sh`.
+
+3. Embedded third-party open-source components retain their original licenses:
+   - `third_party/cctv-sd/webapp/qr_setup/quirc/`: ISC License (Daniel Beer)
+   - mbedTLS 3.6.3 LTS (fetched at build time by `third_party/cctv-sd/webapp/tlsd/fetch_mbedtls.sh`):
+     Apache-2.0 OR GPL-2.0-or-later

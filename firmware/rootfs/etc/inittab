@@ -1,0 +1,7 @@
+::sysinit:/etc/init.d/rcS
+::respawn:-/bin/sh
+::restart:/sbin/init
+::shutdown:/usr/sbin/ax513-persist-save
+::shutdown:/bin/umount -a -r
+::ctrlaltdel:/usr/sbin/ax513-persist-save
+::ctrlaltdel:/bin/umount -a -r

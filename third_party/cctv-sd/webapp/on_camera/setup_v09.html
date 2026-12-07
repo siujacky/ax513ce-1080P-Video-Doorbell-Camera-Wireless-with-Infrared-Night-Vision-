@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="text-scale" content="scale">
+<title>Camera setup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 30 30'%3E%3Crect x='-3' y='-3' width='30' height='30' rx='7' fill='%231C1C1E'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='6.5' width='13' height='11' rx='2.5'/%3E%3Cpath d='M15.5 10.5l5-3v9l-5-3z'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:#F2F2F7;--card:#FFFFFF;--fill:#E9E9EE;--text:#1C1C1E;--sub:#6E6E73;--sep:rgba(60,60,67,.2);--accent:#0071E3;--link:#0066CC;--info:rgba(0,113,227,.1);--green:#248A3D;--warn:#B25000;--warntint:rgba(178,80,0,.1);--red:#D70015}
+@media (prefers-color-scheme:dark){:root{--bg:#000000;--card:#1C1C1E;--fill:#2C2C2E;--text:#F5F5F7;--sub:#98989F;--sep:rgba(84,84,88,.55);--link:#2997FF;--info:rgba(41,151,255,.15);--green:#30D158;--warn:#FF9F0A;--warntint:rgba(255,159,10,.14);--red:#FF6961}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.29 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+p,h1,h2,ol{margin:0}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--link)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid rgba(0,113,227,.55);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{max-width:520px;margin:0 auto;padding:max(36px,env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+.view{display:flex;flex-direction:column;gap:24px}
+.hero{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.appicon{width:64px;height:64px;border-radius:16px;background:var(--accent);color:#FFFFFF;display:flex;align-items:center;justify-content:center}
+h1{font-size:28px;line-height:34px;font-weight:700}
+.lead{font-size:15px;line-height:20px;color:var(--sub);max-width:340px}
+.hdr{font-size:13px;color:var(--sub);text-transform:uppercase;letter-spacing:.02em;padding:0 16px 7px}
+.foot{font-size:13px;line-height:1.38;color:var(--sub);padding:7px 16px 0}
+.group{background:var(--card);border-radius:12px;overflow:hidden}
+.cell{position:relative;display:flex;align-items:center;gap:12px;min-height:44px;padding:9px 16px}
+.cell+.cell::before,.net+.net::before,.net+.cell::before,.more+.cell::before,.cell+.more::before,#aps+.cell::before,#more_box>.cell:first-child::before,#fixed_box>.cell:first-child::before,#qr_imp_box>.cell:first-child::before{content:"";position:absolute;top:0;right:0;left:16px;border-top:1px solid var(--sep)}
+.net{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:0 16px;border:0;background:transparent;font-size:17px;text-align:left;cursor:pointer}
+.net:hover,.more:hover{background:rgba(127,127,127,.08)}
+.net .chk{width:20px;flex:none;color:var(--link);display:flex}
+.net .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars{width:20px;height:14px;flex:none}
+.lbl{font-size:17px;line-height:22px;flex:none}
+.field{flex:1;min-width:0;border:0;background:transparent;font-size:17px;line-height:22px;color:var(--text);text-align:right;padding:2px 0}
+.field::placeholder{color:var(--sub);opacity:1}
+.field:focus{color:var(--link);outline:none}
+.field:focus-visible{outline:3px solid rgba(0,113,227,.55);outline-offset:2px;border-radius:4px}
+select.field{appearance:none;-webkit-appearance:none;cursor:pointer;text-align-last:right;max-width:62%}
+.sw{position:relative;width:51px;height:31px;border-radius:16px;border:0;padding:0;background:var(--fill);flex:none;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#FFFFFF;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:left .2s}
+.sw.on{background:var(--green)}.sw.on::after{left:22px}
+.more{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 16px;border:0;background:transparent;font-size:17px;color:var(--link);cursor:pointer}
+.more .ic{width:13px;height:13px;stroke-width:2.6;transition:transform .2s}
+.more[aria-expanded=true] .ic{transform:rotate(90deg)}
+.iconbtn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-8px -12px -8px 0;border:0;border-radius:10px;background:transparent;color:var(--link);cursor:pointer;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--accent);color:#FFFFFF;font-size:17px;font-weight:600;cursor:pointer}
+.btn.sm{min-height:36px;width:auto;padding:0 14px;font-size:15px;border-radius:9px}
+.btn.sec{background:var(--fill);color:var(--text)}
+.btn:disabled{opacity:.5;cursor:default}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--warntint);color:var(--warn);font-size:15px;line-height:20px;font-weight:500}
+.infoban{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--info);color:var(--text);font-size:14px;line-height:19px}
+.infoban .ic{color:var(--link);margin-top:1px}
+.err{color:var(--red);font-size:15px;font-weight:600;text-align:center;min-height:0}
+.oktxt{color:var(--green);font-size:14px;font-weight:600}
+.done{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding-top:30px}
+.okmark{width:84px;height:84px;border-radius:50%;background:var(--green);color:#FFFFFF;display:flex;align-items:center;justify-content:center}
+.steps{list-style:none;padding:0}
+.step{position:relative;display:flex;gap:14px;padding:14px 16px;font-size:16px;line-height:22px}
+.step+.step::before{content:"";position:absolute;top:0;right:0;left:56px;border-top:1px solid var(--sep)}
+.n{width:26px;height:26px;border-radius:50%;background:var(--fill);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex:none}
+.qrwrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px}
+.qrbox{width:224px;height:224px;background:#FFFFFF;border-radius:12px;padding:8px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.qrbox svg{width:100%;height:100%;display:block}
+.mono{font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--sub);word-break:break-all;text-align:center}
+@media (prefers-reduced-motion:reduce){.sw,.sw::after,.more .ic{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V13M12 16.4v.2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v2M14 19h2v2M18 18h3v3h-3z"/></symbol>
+</svg>
+
+<main>
+<div class="view" id="form_view">
+  <header class="hero">
+    <span class="appicon"><svg class="ic" aria-hidden="true" style="width:34px;height:34px;stroke-width:1.8"><use href="#i-video"/></svg></span>
+    <h1>Set Up Your Camera</h1>
+    <p class="lead">Choose the Wi-Fi network this camera should join, or show a Wi-Fi QR code to the camera lens.</p>
+    <p style="font-size:13px;color:var(--sub)"><span id="cam_name">…</span> · <span id="mac"></span> · <span id="fw"></span></p>
+  </header>
+
+  <div class="banner" id="last_error" role="alert" hidden><svg class="ic" aria-hidden="true" style="margin-top:1px"><use href="#i-alert"/></svg><span id="last_error_t"></span></div>
+
+  <div class="infoban" id="qr_tip">
+    <svg class="ic" aria-hidden="true"><use href="#i-qr"/></svg>
+    <div><b>Quick lens QR setup:</b> Hold a standard <code>WIFI:T:WPA;S:…;P:…;;</code> QR code (for example from OpenWrt LuCI <code>camnet.js</code> or your phone) 15–35 cm in front of the camera lens. It connects automatically without using this form.</div>
+  </div>
+
+  <section>
+    <h2 class="hdr">Networks</h2>
+    <div class="group">
+      <div id="aps"><div class="cell"><p style="color:var(--sub)">Looking for networks…</p></div></div>
+      <div class="cell"><label class="lbl" for="ssid">Network</label><input id="ssid" class="field" maxlength="32" placeholder="Pick above or type" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    </div>
+    <p class="foot">Networks the camera found when it started. Not listed? Type the name. Only 2.4 GHz networks work.</p>
+  </section>
+
+  <section>
+    <div class="group">
+      <div class="cell"><label class="lbl" for="pass">Password</label><input id="pass" class="field" type="password" maxlength="63" autocomplete="off" placeholder="8 to 63 characters"><button class="iconbtn" id="show" type="button" aria-label="Show the password" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button></div>
+      <button class="more" id="qr_imp_btn" type="button" aria-expanded="false" aria-controls="qr_imp_box"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg>Import from WIFI: QR text</button>
+      <div id="qr_imp_box" hidden>
+        <div class="cell"><label class="sr-only" for="qr_paste">Wi-Fi QR text</label><input id="qr_paste" class="field" style="text-align:left" placeholder="WIFI:T:WPA;S:CCTV-CamNet;P:…;;" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn sm" id="qr_fill" type="button">Fill</button></div>
+        <div class="cell" id="qr_imp_msg_row" hidden><p id="qr_imp_msg" class="oktxt"></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="group">
+      <button class="more" id="more" type="button" aria-expanded="false" aria-controls="more_box"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg>More options</button>
+      <div id="more_box" hidden>
+        <div class="cell"><label class="lbl" for="name">Camera name</label><input id="name" class="field" maxlength="32" autocapitalize="off" pattern="[a-z0-9\-]+" spellcheck="false"></div>
+        <div class="cell"><label class="lbl" for="tz">Time zone</label><select id="tz" class="field"></select></div>
+        <div class="cell"><label class="lbl" for="label">Video label</label><input id="label" class="field" maxlength="24" pattern="[A-Za-z0-9 ._:#\(\)\-]*" autocapitalize="characters" placeholder="e.g. FRONT DOOR"></div>
+        <div class="cell"><label class="lbl" for="admin_pass">Camera password</label><input id="admin_pass" class="field" type="password" maxlength="64" autocomplete="new-password" placeholder="Optional, 8+"></div>
+        <div class="cell"><p class="lbl" style="flex:1">Fixed IP address</p><button class="sw" id="fixed" type="button" role="switch" aria-checked="false" aria-label="Fixed IP address"></button></div>
+        <div id="fixed_box" hidden>
+          <div class="cell"><label class="lbl" for="ip">Address</label><input id="ip" class="field" placeholder="192.168.1.50" inputmode="decimal"></div>
+          <div class="cell"><label class="lbl" for="mask">Netmask</label><input id="mask" class="field" value="255.255.255.0" inputmode="decimal"></div>
+          <div class="cell"><label class="lbl" for="gw">Router</label><input id="gw" class="field" placeholder="192.168.1.1" inputmode="decimal"></div>
+          <div class="cell"><label class="lbl" for="dns">DNS</label><input id="dns" class="field" placeholder="192.168.1.1" inputmode="decimal"></div>
+        </div>
+      </div>
+    </div>
+    <p class="foot">The camera password protects its web page and ONVIF. You can also set it later.</p>
+  </section>
+
+  <section id="ap_qr_sec" hidden>
+    <div class="group">
+      <button class="more" id="ap_qr_btn" type="button" aria-expanded="false" aria-controls="ap_qr_box"><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg>Setup hotspot QR</button>
+      <div id="ap_qr_box" hidden>
+        <div class="qrwrap">
+          <div class="qrbox" id="ap_qr_svg"></div>
+          <p class="mono" id="ap_qr_ssid"></p>
+          <p class="foot" style="padding:0;text-align:center">Scan with a phone to join this camera’s setup hotspot.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:10px">
+    <button id="save" class="btn" type="button">Connect</button>
+    <p id="msg" class="err" role="status"></p>
+    <p class="foot" style="text-align:center">If the camera cannot join, this hotspot comes back in about 2 minutes and tells you why.</p>
+  </section>
+</div>
+
+<div class="view" id="done_view" hidden>
+  <header class="done">
+    <span class="okmark"><svg class="ic" aria-hidden="true" style="width:44px;height:44px;stroke-width:2.6"><use href="#i-check"/></svg></span>
+    <h1>The camera is joining “<span id="d_ssid"></span>”</h1>
+  </header>
+  <section id="d_qr_card">
+    <h2 class="hdr">Wi-Fi QR for next camera or phone</h2>
+    <div class="group">
+      <div class="qrwrap" id="d_qr_wrap">
+        <div class="qrbox" id="d_qr_svg"></div>
+        <p class="mono" id="d_qr_sub"></p>
+        <p class="foot" style="padding:0;text-align:center">Point another freshly-flashed camera’s lens or a phone at this standard <code>WIFI:</code> QR code to configure it instantly.</p>
+        <button class="btn sm sec" id="d_qr_toggle" type="button">Hide QR</button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <ol class="group steps">
+      <li class="step"><span class="n">1</span><p>Rejoin your home Wi-Fi on this phone.</p></li>
+      <li class="step"><span class="n">2</span><p>In about a minute, open <a id="d_url" href="#"></a><span id="d_ip"></span>.</p></li>
+      <li class="step"><span class="n">3</span><p>The camera also appears in your router’s device list as <b id="d_name"></b>.</p></li>
+    </ol>
+    <p class="foot">If it cannot join, for example because of a wrong password, this setup hotspot comes back within about two minutes and tells you what went wrong.</p>
+  </section>
+</div>
+</main>
+
+<script>
+const QR = (() => {
+  const VER = [null,[10,1,16,0,0],[16,1,28,0,0],[26,1,44,0,0],[18,2,32,0,0],[24,2,43,0,0],[16,4,27,0,0],[18,4,31,0,0],[22,2,38,2,39],[22,3,36,2,37],[26,4,43,1,44]];
+  const ALIGN = [[],[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+  const GE = new Uint8Array(512), GL = new Uint8Array(256);
+  for (let i = 0, x = 1; i < 255; i++) { GE[i] = x; GL[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
+  for (let i = 255; i < 512; i++) GE[i] = GE[i - 255];
+  const gm = (a, b) => (a && b) ? GE[GL[a] + GL[b]] : 0;
+  function rsRem(data, n) {
+    let g = [1];
+    for (let i = 0; i < n; i++) {
+      const nx = new Array(g.length + 1).fill(0), r = GE[i];
+      for (let j = 0; j < g.length; j++) { nx[j] ^= g[j]; nx[j + 1] ^= gm(g[j], r); }
+      g = nx;
+    }
+    const rem = new Uint8Array(n);
+    for (let i = 0; i < data.length; i++) {
+      const f = data[i] ^ rem[0];
+      for (let j = 0; j < n - 1; j++) rem[j] = rem[j + 1] ^ gm(g[j + 1], f);
+      rem[n - 1] = gm(g[n], f);
+    }
+    return rem;
+  }
+  const bchF = m => { let r = (m & 7) << 10; for (let i = 4; i >= 0; i--) if (r & (1 << (i + 10))) r ^= 0x537 << i; return (((m & 7) << 10) | r) ^ 0x5412; };
+  const bchV = v => { let r = v << 12; for (let i = 5; i >= 0; i--) if (r & (1 << (i + 12))) r ^= 0x1f25 << i; return (v << 12) | r; };
+  const utf8 = s => {
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s);
+    const o = [];
+    for (let i = 0; i < s.length; i++) {
+      let c = s.charCodeAt(i);
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) { const lo = s.charCodeAt(i + 1); if (lo >= 0xdc00 && lo <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (lo - 0xdc00); i++; } }
+      if (c < 128) o.push(c); else if (c < 2048) o.push(192 | (c >> 6), 128 | (c & 63));
+      else if (c < 65536) o.push(224 | (c >> 12), 128 | ((c >> 6) & 63), 128 | (c & 63));
+      else o.push(240 | (c >> 18), 128 | ((c >> 12) & 63), 128 | ((c >> 6) & 63), 128 | (c & 63));
+    }
+    return Uint8Array.from(o);
+  };
+  function encodeMatrix(text) {
+    const bytes = utf8(String(text)); let v = 0;
+    for (let i = 1; i <= 10; i++) { const [, b1, d1, b2, d2] = VER[i]; if (4 + (i >= 10 ? 16 : 8) + bytes.length * 8 <= (b1 * d1 + b2 * d2) * 8) { v = i; break; } }
+    if (!v) throw new Error('QR payload too long');
+    const [ecLen, b1, d1, b2, d2] = VER[v], tot = b1 * d1 + b2 * d2, bits = [];
+    const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+    push(4, 4); push(bytes.length, v >= 10 ? 16 : 8); for (let i = 0; i < bytes.length; i++) push(bytes[i], 8);
+    push(0, Math.min(4, tot * 8 - bits.length)); while (bits.length & 7) bits.push(0);
+    const dcw = new Uint8Array(tot);
+    for (let i = 0; i < bits.length / 8; i++) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i * 8 + j]; dcw[i] = b; }
+    for (let i = bits.length / 8, p = 0; i < tot; i++, p ^= 1) dcw[i] = p ? 0x11 : 0xec;
+    const dB = [], eB = []; let off = 0;
+    for (let i = 0; i < b1; i++, off += d1) { const s = dcw.subarray(off, off + d1); dB.push(s); eB.push(rsRem(s, ecLen)); }
+    for (let i = 0; i < b2; i++, off += d2) { const s = dcw.subarray(off, off + d2); dB.push(s); eB.push(rsRem(s, ecLen)); }
+    const cw = [], mx = Math.max(d1, d2);
+    for (let i = 0; i < mx; i++) for (const b of dB) if (i < b.length) cw.push(b[i]);
+    for (let i = 0; i < ecLen; i++) for (const b of eB) cw.push(b[i]);
+    const sz = 17 + 4 * v, mod = Array.from({ length: sz }, () => new Uint8Array(sz)), fun = Array.from({ length: sz }, () => new Uint8Array(sz));
+    const setF = (r, c, val) => { if (r >= 0 && r < sz && c >= 0 && c < sz) { mod[r][c] = val ? 1 : 0; fun[r][c] = 1; } };
+    for (const [fr, fc] of [[0, 0], [0, sz - 7], [sz - 7, 0]])
+      for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) { const d = Math.max(Math.abs(dr - 3), Math.abs(dc - 3)); setF(fr + dr, fc + dc, d !== 2 && d !== 4); }
+    for (let i = 8; i < sz - 8; i++) { setF(6, i, !(i & 1)); setF(i, 6, !(i & 1)); }
+    for (const r of ALIGN[v]) for (const c of ALIGN[v]) {
+      if ((r < 9 && c < 9) || (r < 9 && c > sz - 9) || (r > sz - 9 && c < 9)) continue;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setF(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+    }
+    for (let i = 0; i < 9; i++) if (i !== 6) { setF(8, i, 0); setF(i, 8, 0); }
+    for (let i = 0; i < 8; i++) { setF(8, sz - 1 - i, 0); setF(sz - 1 - i, 8, 0); }
+    setF(sz - 8, 8, 1);
+    if (v >= 7) { const vb = bchV(v); for (let i = 0; i < 18; i++) { const b = (vb >> i) & 1, a = Math.floor(i / 3), c = sz - 11 + (i % 3); setF(a, c, b); setF(c, a, b); } }
+    let bi = 0; const tb = cw.length * 8;
+    for (let col = sz - 1; col >= 1; col -= 2) {
+      if (col === 6) col = 5;
+      const up = (((sz - 1 - col) >> 1) & 1) === 0;
+      for (let st = 0; st < sz; st++) {
+        const r = up ? sz - 1 - st : st;
+        for (let k = 0; k < 2; k++) { const c = col - k; if (!fun[r][c]) { mod[r][c] = bi < tb ? ((cw[bi >> 3] >> (7 - (bi & 7))) & 1) : 0; bi++; } }
+      }
+    }
+    const mf = [(r, c) => ((r + c) & 1) === 0, r => (r & 1) === 0, (_, c) => c % 3 === 0, (r, c) => (r + c) % 3 === 0,
+      (r, c) => (((r >> 1) + Math.floor(c / 3)) & 1) === 0, (r, c) => ((r * c) & 1) + ((r * c) % 3) === 0,
+      (r, c) => ((((r * c) & 1) + ((r * c) % 3)) & 1) === 0, (r, c) => ((((r + c) & 1) + ((r * c) % 3)) & 1) === 0];
+    let best = null, bestP = 1e9;
+    for (let m = 0; m < 8; m++) {
+      const g = mod.map(row => row.slice()), fn = mf[m];
+      for (let r = 0; r < sz; r++) for (let c = 0; c < sz; c++) if (!fun[r][c] && fn(r, c)) g[r][c] ^= 1;
+      const fb = bchF(m);
+      for (let i = 0; i < 6; i++) g[8][i] = (fb >> (14 - i)) & 1;
+      g[8][7] = (fb >> 8) & 1; g[8][8] = (fb >> 7) & 1; g[7][8] = (fb >> 6) & 1;
+      for (let i = 0; i < 6; i++) g[5 - i][8] = (fb >> (5 - i)) & 1;
+      for (let i = 0; i < 8; i++) g[8][sz - 1 - i] = (fb >> i) & 1;
+      for (let i = 0; i < 7; i++) g[sz - 1 - i][8] = (fb >> (14 - i)) & 1;
+      let pen = 0, dk = 0;
+      for (let r = 0; r < sz; r++) {
+        let rr = 1, rc = 1;
+        for (let c = 0; c < sz; c++) {
+          dk += g[r][c];
+          if (c > 0) {
+            if (g[r][c] === g[r][c - 1]) { if (++rr === 5) pen += 3; else if (rr > 5) pen += 1; } else rr = 1;
+            if (g[c][r] === g[c - 1][r]) { if (++rc === 5) pen += 3; else if (rc > 5) pen += 1; } else rc = 1;
+          }
+          if (r < sz - 1 && c < sz - 1 && g[r][c] === g[r][c + 1] && g[r][c] === g[r + 1][c] && g[r][c] === g[r + 1][c + 1]) pen += 3;
+        }
+      }
+      pen += Math.floor(Math.abs(dk * 20 - sz * sz * 10) / (sz * sz)) * 10;
+      if (pen < bestP) { bestP = pen; best = g; }
+    }
+    return best;
+  }
+  function qrSvg(text, q = 4, label = 'Wi-Fi QR code') {
+    const g = encodeMatrix(text), sz = g.length, full = sz + q * 2; let d = '';
+    for (let r = 0; r < sz; r++) for (let c = 0; c < sz; c++) if (g[r][c]) d += `M${c + q},${r + q}h1v1h-1z`;
+    const lb = String(label || 'QR code').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${full} ${full}" shape-rendering="crispEdges" role="img" aria-label="${lb}"><rect width="${full}" height="${full}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  }
+  const qrEsc = s => String(s || '').replace(/([\\;,:"])/g, '\\$1');
+  const wifiQrStr = (ssid, pass, type) => {
+    const t = type || (pass ? 'WPA' : 'nopass');
+    return t === 'nopass' ? `WIFI:T:nopass;S:${qrEsc(ssid)};;` : `WIFI:T:${t};S:${qrEsc(ssid)};P:${qrEsc(pass)};;`;
+  };
+  function parseWifiQr(s) {
+    const t = String(s || '').trim(); if (!/^WIFI:/i.test(t)) return null;
+    const out = { type: '', ssid: '', pass: '', hidden: false }; let i = 5;
+    while (i < t.length) {
+      if (t[i] === ';') { i++; continue; }
+      const col = t.indexOf(':', i); if (col < 0) return null;
+      const k = t.slice(i, col).toUpperCase(); i = col + 1; let v = '';
+      while (i < t.length) {
+        if (t[i] === ';') { i++; break; }
+        if (t[i] === '\\' && i + 1 < t.length) v += t[++i]; else v += t[i];
+        i++;
+      }
+      if (k === 'S') out.ssid = v; else if (k === 'P') out.pass = v;
+      else if (k === 'T') out.type = v; else if (k === 'H') out.hidden = /^true|1$/i.test(v);
+    }
+    return out.ssid ? out : null;
+  }
+  return { encodeMatrix, qrSvg, wifiQrStr, parseWifiQr };
+})();
+
+const UI_VER = 'v0.10';
+const $ = i => document.getElementById(i);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function get(u) { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+async function post(u, data) {
+  try {
+    const r = await fetch(u, { method: 'POST', headers: { 'X-CCTV-Request': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
+                               body: new URLSearchParams(data) });
+    return await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+  } catch (e) { return { error: 'camera not reachable' }; }
+}
+const TZ = {
+  'UTC': 'UTC0', 'America/New_York': 'EST5EDT,M3.2.0,M11.1.0', 'America/Chicago': 'CST6CDT,M3.2.0,M11.1.0',
+  'America/Denver': 'MST7MDT,M3.2.0,M11.1.0', 'America/Phoenix': 'MST7', 'America/Los_Angeles': 'PST8PDT,M3.2.0,M11.1.0',
+  'America/Anchorage': 'AKST9AKDT,M3.2.0,M11.1.0', 'Pacific/Honolulu': 'HST10', 'America/Toronto': 'EST5EDT,M3.2.0,M11.1.0',
+  'Europe/London': 'GMT0BST,M3.5.0/1,M10.5.0', 'Europe/Paris': 'CET-1CEST,M3.5.0,M10.5.0/3', 'Europe/Berlin': 'CET-1CEST,M3.5.0,M10.5.0/3',
+  'Asia/Hong_Kong': 'HKT-8', 'Asia/Shanghai': 'CST-8', 'Asia/Taipei': 'CST-8', 'Asia/Singapore': '<+08>-8', 'Asia/Tokyo': 'JST-9',
+  'Asia/Kolkata': 'IST-5:30', 'Australia/Sydney': 'AEST-10AEDT,M10.1.0,M4.1.0/3', 'Pacific/Auckland': 'NZST-12NZDT,M9.5.0,M4.1.0/3'
+};
+function fixedTz(o) {
+  const a = Math.abs(o), h = Math.floor(a / 60), m = a % 60, p = n => String(n).padStart(2, '0');
+  return '<' + (o < 0 ? '-' : '+') + p(h) + (m ? p(m) : '') + '>' + (o > 0 ? '-' : '') + h + (m ? ':' + p(m) : '');
+}
+const iana = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
+const myTz = TZ[iana] || fixedTz(-new Date().getTimezoneOffset());
+for (const [k, v] of Object.entries(TZ)) $('tz').add(new Option(k, v));
+if (!TZ[iana]) $('tz').add(new Option(iana, myTz));
+$('tz').value = myTz;
+
+function bars(dbm) {
+  const n = dbm >= -60 ? 4 : dbm >= -70 ? 3 : dbm >= -80 ? 2 : 1, o = k => n >= k ? 1 : .25;
+  return '<svg class="bars" viewBox="0 0 20 14" role="img" aria-label="Signal ' + ['', 'weak', 'fair', 'good', 'excellent'][n] + '">' +
+    '<rect x="0" y="10" width="3.5" height="4" rx="1" fill="currentColor"/><rect x="5.5" y="7" width="3.5" height="7" rx="1" fill="currentColor" opacity="' + o(2) + '"/>' +
+    '<rect x="11" y="3.5" width="3.5" height="10.5" rx="1" fill="currentColor" opacity="' + o(3) + '"/><rect x="16.5" y="0" width="3.5" height="14" rx="1" fill="currentColor" opacity="' + o(4) + '"/></svg>';
+}
+let aps = [], doneQr = '';
+function mark() {
+  const cur = $('ssid').value;
+  $('aps').querySelectorAll('[data-i]').forEach(b => {
+    const on = aps[b.dataset.i].ssid === cur;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.querySelector('.chk').innerHTML = on ? '<svg class="ic" style="width:18px;height:18px;stroke-width:2.6"><use href="#i-check"/></svg>' : '';
+  });
+}
+function showAps() {
+  $('aps').innerHTML = aps.map((a, i) => '<button class="net" type="button" data-i="' + i + '" aria-pressed="false"><span class="chk"></span><span class="nm">' + esc(a.ssid) + '</span>' +
+    (a.security ? '<svg class="ic" style="width:14px;height:14px;stroke-width:2.4;color:var(--sub)" role="img" aria-label="Password protected"><use href="#i-lock"/></svg>' : '') +
+    bars(a.signal) + '</button>').join('') || '<div class="cell"><p style="color:var(--sub)">No networks found. Type the name below.</p></div>';
+  $('aps').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { $('ssid').value = aps[b.dataset.i].ssid; mark(); $('pass').focus(); });
+  mark();
+}
+$('ssid').oninput = mark;
+async function load() {
+  const r = await get('/api/setup/info');
+  if (!r) { $('aps').innerHTML = '<div class="cell"><p style="color:var(--sub)">The camera is not answering. Reload this page.</p></div>'; return; }
+  $('cam_name').textContent = r.name; $('mac').textContent = r.mac; $('fw').textContent = (r.firmware ? r.firmware + ' · ' : '') + 'UI ' + UI_VER;
+  if (!$('name').value) $('name').value = r.name;
+  if (r.last_error) { $('last_error_t').textContent = r.last_error; $('last_error').hidden = false; }
+  if (r.setup_ssid) {
+    $('ap_qr_sec').hidden = false;
+    $('ap_qr_ssid').textContent = QR.wifiQrStr(r.setup_ssid, '', 'nopass');
+    try { $('ap_qr_svg').innerHTML = QR.qrSvg($('ap_qr_ssid').textContent); } catch (e) {}
+  }
+  aps = r.aps || []; showAps();
+}
+$('show').onclick = () => {
+  const s = $('pass').type === 'password';
+  $('pass').type = s ? 'text' : 'password'; $('show').setAttribute('aria-pressed', s ? 'true' : 'false');
+};
+$('more').onclick = () => {
+  const open = $('more_box').hidden;
+  $('more_box').hidden = !open; $('more').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+$('qr_imp_btn').onclick = () => {
+  const open = $('qr_imp_box').hidden;
+  $('qr_imp_box').hidden = !open; $('qr_imp_btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) $('qr_paste').focus();
+};
+$('qr_fill').onclick = () => {
+  const p = QR.parseWifiQr($('qr_paste').value);
+  $('qr_imp_msg_row').hidden = false;
+  if (!p) { $('qr_imp_msg').className = 'err'; $('qr_imp_msg').textContent = 'Not a valid WIFI:T:...;S:...;P:...;; string'; return; }
+  if (/^WEP$/i.test(p.type)) { $('qr_imp_msg').className = 'err'; $('qr_imp_msg').textContent = 'WEP is not supported (use WPA/WPA2 or open)'; return; }
+  $('ssid').value = p.ssid; $('pass').value = p.pass; mark();
+  $('qr_paste').value = '';
+  $('qr_imp_msg').className = 'oktxt';
+  $('qr_imp_msg').textContent = 'Filled network “' + p.ssid + '”' + (p.pass ? ' and password.' : ' (open network).');
+};
+$('ap_qr_btn').onclick = () => {
+  const open = $('ap_qr_box').hidden;
+  $('ap_qr_box').hidden = !open; $('ap_qr_btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+$('fixed').onclick = () => {
+  const on = $('fixed').getAttribute('aria-checked') !== 'true';
+  $('fixed').setAttribute('aria-checked', on ? 'true' : 'false'); $('fixed').classList.toggle('on', on);
+  $('fixed_box').hidden = !on;
+};
+$('d_qr_toggle').onclick = () => {
+  const show = $('d_qr_svg').hidden;
+  $('d_qr_svg').hidden = !show;
+  if (show && doneQr) $('d_qr_svg').innerHTML = QR.qrSvg(doneQr);
+  else $('d_qr_svg').replaceChildren();
+  $('d_qr_toggle').textContent = show ? 'Hide QR' : 'Show QR';
+};
+$('save').onclick = async () => {
+  const ssid = $('ssid').value, pass = $('pass').value, ap = $('admin_pass').value;
+  if (!ssid) { $('msg').textContent = 'Pick or type your Wi-Fi network name'; return; }
+  if (pass && (pass.length < 8 || pass.length > 63)) { $('msg').textContent = 'Wi-Fi passwords are 8 to 63 characters'; return; }
+  if (ap && ap.length < 8) { $('msg').textContent = 'Camera password: at least 8 characters, or leave it empty'; return; }
+  const fixed = $('fixed').getAttribute('aria-checked') === 'true';
+  const d = { ssid, password: pass, name: $('name').value.trim().toLowerCase(), tz: $('tz').value,
+              epoch: Math.floor(Date.now() / 1000) };
+  if (ap) d.admin_pass = ap;
+  if ($('label').value.trim()) d.label = $('label').value.trim();
+  if (fixed) Object.assign(d, { net_mode: 'static', ip: $('ip').value.trim(), mask: $('mask').value.trim(),
+                                gw: $('gw').value.trim(), dns: $('dns').value.trim() });
+  $('save').disabled = true; $('msg').textContent = '';
+  const j = await post('/api/setup', d);
+  $('save').disabled = false;
+  if (!j.ok) { $('msg').textContent = j.error || 'failed'; return; }
+  $('d_ssid').textContent = ssid; $('d_name').textContent = j.name;
+  $('d_url').textContent = $('d_url').href = 'http://' + j.name + '.local/';
+  $('d_ip').textContent = d.ip ? ' (or http://' + d.ip + '/)' : '';
+  try {
+    doneQr = QR.wifiQrStr(ssid, pass, pass ? 'WPA' : 'nopass');
+    $('d_qr_svg').innerHTML = QR.qrSvg(doneQr);
+    $('d_qr_svg').hidden = false;
+    $('d_qr_toggle').textContent = 'Hide QR';
+    $('d_qr_sub').textContent = pass ? ('WIFI:T:WPA;S:' + ssid + ';P:••••••••;;') : ('WIFI:T:nopass;S:' + ssid + ';;');
+    $('d_qr_card').hidden = false;
+  } catch (e) { $('d_qr_card').hidden = true; }
+  $('pass').value = '';
+  $('form_view').hidden = true; $('done_view').hidden = false;
+  window.scrollTo(0, 0);
+};
+load();
+</script>
+</body>
+</html>

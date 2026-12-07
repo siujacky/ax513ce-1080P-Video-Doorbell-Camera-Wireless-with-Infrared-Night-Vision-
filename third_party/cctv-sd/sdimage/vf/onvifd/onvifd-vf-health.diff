@@ -1,0 +1,152 @@
+onvifd-vf-health.diff - the onvifd change the vf test rootfs needs (NOT applied: sdimage/onvif is
+untouched; the vf test rootfs runs v0.8's onvifd unchanged). Made against sdimage/onvif/onvifd.c
+(md5 00c1cfb80cce259418f34ca03be6bfea), which build_onvifd.sh rebuilds bit for bit into rootfs v0.8's
+/usr/sbin/onvifd (sha256 748dd08c74f6e8c14d26c583ffd738cd9273f83a11ce69a7f1355efdf37ddb11). Patched
+build: 309,248 B, no warnings. Apply from the repository root:
+    patch -p1 < sdimage/vf/onvifd/onvifd-vf-health.diff
+Checked by sdimage/vf/onvifd/check_diff.sh (applies to a copy, builds with ptz/build_onvifd.sh's
+pinned zig and flags without warnings, unit test test_vf_health.c on the patched source).
+
+What it changes - only when /run/vf/media.mode (written by the vf rootfs' S99camera) says "vf":
+  1 video health (hardware watchdog, wdt_service): the video is up when the RTSP server on :554
+    accepts a connection (as before: in a vf boot that is vf-rtspd) AND vf-capture's status file
+    /run/vf/status/capture.json says "running", was rewritten less than 30 s ago (mono_ms,
+    CLOCK_MONOTONIC) and its last encoded frame is under 10 s old. A TCP connect alone would keep
+    a camera whose vf-capture cannot reach the sensor "healthy" for ever, because vf-rtspd keeps
+    listening. The 10-minute / 3-restart rules are unchanged; the log line names what is down.
+  2 pan/tilt calibration: ptz_calibrate=app and a missing /tmp/booted no longer mean "the vendor
+    app calibrates" - there is no vendor app in a vf boot - so onvifd calibrates (off stays off).
+  3 /api/status: "processes" also lists vf_capture and vf_rtspd.
+Without this change a vf boot still works: onvifd's TCP probe reaches vf-rtspd (same port), so
+the watchdog follows vf-rtspd but not vf-capture; with ptz_calibrate=app nobody calibrates.
+vf-guard (the vf rootfs' video watch) acts first in a camera.conf media=vf flash boot: no video
+within 4 minutes, or none for 5 minutes after it was up, and it hands the boot to the vendor app
+and rewrites /run/vf/media.mode to "vendor fallback (...)", so these rules go back to the vendor
+app's (TCP connect) for the rest of that boot; vf-trying stays, so the next boot is a vendor boot.
+The watchdog is not armed in a console boot (console=ttyAMA0: the RAM test), so neither version
+can restart the camera during CAMERA_TEST.md.
+
+--- a/sdimage/onvif/onvifd.c
++++ b/sdimage/onvif/onvifd.c
+@@ -195,6 +195,16 @@
+     return (int)r;
+ }
+ 
++/* vf test rootfs (sdimage/vf): its S99camera records the media stack of this boot in VF_MODE_FILE,
++ * "vf <why>" when vf-capture + vf-rtspd run instead of the vendor app (cctv_media=vf on the kernel
++ * command line, or camera.conf media=vf), "vendor <why>" otherwise. No file (every other rootfs):
++ * the vendor app. */
++#define VF_MODE_FILE "/run/vf/media.mode"
++static int vf_mode(void) {
++    char m[96];
++    return read_file(VF_MODE_FILE, m, sizeof m) >= 3 && !strncmp(m, "vf ", 3);
++}
++
+ /* ISO-8601 duration ("PT60S", "PT1M30S", "PT0.5S", "P1D") -> ms; -1 if not a duration */
+ static long iso_duration_ms(const char *s) {
+     if (!s || *s != 'P') return -1;
+@@ -875,11 +885,12 @@
+ 
+ /* why onvifd does not calibrate by itself (NULL: it does) */
+ static const char *cal_auto_block(void) {
+-    if (!strcmp(cal_mode, "app")) return "the vendor app calibrates at its start (ptz_calibrate=app)";
++    if (!strcmp(cal_mode, "app") && !vf_mode()) return "the vendor app calibrates at its start (ptz_calibrate=app)";
+     if (!strcmp(cal_mode, "off"))
+         return "ptz_calibrate=off - pan/tilt have no soft limits until Calibrate Pan/Tilt (web page) or "
+                "POST /api/ptz/calibrate runs it";
+-    if (access(APP_BOOTED, F_OK) != 0) return "the vendor app calibrates at its start (" APP_BOOTED " is missing)";
++    if (access(APP_BOOTED, F_OK) != 0 && !vf_mode())
++        return "the vendor app calibrates at its start (" APP_BOOTED " is missing)";
+     return NULL;
+ }
+ 
+@@ -2155,9 +2166,10 @@
+     json_str(b, load);
+     bprintf(b, ",\"mem_free_kb\":%ld,\"mem_avail_kb\":%ld,\"ip\":\"%s\",\"mac\":\"%s\",\"wifi_quality\":%d,"
+                "\"wifi_level_dbm\":%d,\"wifi_rssi_dbm\":%s,\"wifi_linkspeed_mbps\":%s,"
+-               "\"processes\":{\"vendor_app\":%s,\"wpa_supplicant\":%s,\"udhcpc\":%s},"
+-               "\"stepper_pan\":", memfree, memavail, ip, g_mac, quality, level, rssi, speed,
+-            proc_running("swann_2505ac") ? "true" : "false", proc_running("wpa_supplicant") ? "true" : "false",
++               "\"processes\":{\"vendor_app\":%s,\"vf_capture\":%s,\"vf_rtspd\":%s,\"wpa_supplicant\":%s,"
++               "\"udhcpc\":%s},\"stepper_pan\":", memfree, memavail, ip, g_mac, quality, level, rssi, speed,
++            proc_running("swann_2505ac") ? "true" : "false", proc_running("vf-capture") ? "true" : "false",
++            proc_running("vf-rtspd") ? "true" : "false", proc_running("wpa_supplicant") ? "true" : "false",
+             proc_running("udhcpc") ? "true" : "false");
+     json_str(b, s0);
+     bprintf(b, ",\"stepper_tilt\":");
+@@ -2836,7 +2848,8 @@
+  * the camera within a minute. It is never closed with the magic 'V': if onvifd dies,
+  * S99onvif restarts it well within the timeout. Not armed in maintenance boots
+  * (console=ttyAMA0), so debugging cannot trigger resets.
+- * Video health: if the vendor RTSP server stops answering for 10 minutes in normal operation,
++ * Video health: if the vendor RTSP server stops answering for 10 minutes in normal operation
++ * (in a vf boot: vf-rtspd stops answering or vf-capture stops encoding, video_alive),
+  * we stop feeding so the camera restarts - at most 3 times in a row (counter in
+  * PERSIST/wdt_resets, cleared after an hour of good video), so a broken sensor cannot cause
+  * an endless reboot loop. */
+@@ -2889,6 +2902,48 @@
+     return ok;
+ }
+ 
++/* vf boots: a TCP connect only proves that vf-rtspd listens - it answers while vf-capture cannot
++ * reach the sensor - so the video counts as up only when vf-capture's status file (rewritten every
++ * 2 s, sdimage/vf/include/vf_events.h) also says "running", was written less than 30 s ago (its
++ * mono_ms is CLOCK_MONOTONIC, like now_ms) and its last encoded frame is less than 10 s old. */
++#define VF_CAPTURE_STATUS    "/run/vf/status/capture.json"
++#define VF_STATUS_MAX_AGE_MS 30000LL
++#define VF_FRAME_MAX_AGE_MS  10000LL
++static long long json_int(const char *j, const char *key) {      /* "key":<integer>; -1 if absent */
++    char k[48];
++    snprintf(k, sizeof k, "\"%s\":", key);
++    const char *p = strstr(j, k);
++    if (!p) return -1;
++    p += strlen(k);
++    char *e;
++    long long v = strtoll(p, &e, 10);
++    return e == p ? -1 : v;
++}
++
++static int vf_video_alive(ms_t now, char *why, size_t wn) {
++    char j[4096];
++    if (read_file(VF_CAPTURE_STATUS, j, sizeof j) <= 0) { snprintf(why, wn, "vf-capture: no status file"); return 0; }
++    long long at = json_int(j, "mono_ms"), age = json_int(j, "last_frame_age_ms");
++    if (at < 0 || now - at > VF_STATUS_MAX_AGE_MS) {
++        snprintf(why, wn, "vf-capture: status file not updated for %lld s", at < 0 ? -1LL : (now - at) / 1000);
++        return 0;
++    }
++    if (!strstr(j, "\"state\":\"running\"")) { snprintf(why, wn, "vf-capture: not running"); return 0; }
++    if (age < 0 || age > VF_FRAME_MAX_AGE_MS) {
++        snprintf(why, wn, "vf-capture: no encoded frame for %lld s", age < 0 ? -1LL : age / 1000);
++        return 0;
++    }
++    return 1;
++}
++
++/* the video is up: the RTSP server accepts a connection and, in a vf boot, vf-capture encodes;
++ * otherwise why says what is down */
++static int video_alive(ms_t now, char *why, size_t wn) {
++    int vf = vf_mode();
++    if (!rtsp_alive()) { snprintf(why, wn, "%s not answering", vf ? "vf-rtspd" : "vendor RTSP server"); return 0; }
++    return !vf || vf_video_alive(now, why, wn);
++}
++
+ static int wdt_count(int add) {
+     char v[16] = "0";
+     read_file(WDT_COUNT_FILE, v, sizeof v);
+@@ -2906,13 +2961,14 @@
+     if (!normal) rtsp_down_since = 0;
+     if (normal && now >= rtsp_check_at) {
+         rtsp_check_at = now + RTSP_CHECK_MS;
+-        if (rtsp_alive()) {
++        char why[96];
++        if (video_alive(now, why, sizeof why)) {
+             rtsp_down_since = 0;
+             if (!rtsp_up_since) rtsp_up_since = now;
+             if (now - rtsp_up_since > 3600000L && wdt_count(0) > 0) { unlink(WDT_COUNT_FILE); logmsg("video healthy for 1 h: watchdog restart counter cleared"); }
+         } else {
+             rtsp_up_since = 0;
+-            if (!rtsp_down_since) { rtsp_down_since = now; logmsg("vendor RTSP server not answering"); }
++            if (!rtsp_down_since) { rtsp_down_since = now; logmsg("video down: %s", why); }
+         }
+     }
+     if (rtsp_down_since && now - rtsp_down_since > RTSP_DOWN_MS && !wdt_starving && !wdt_capped) {
