@@ -1,0 +1,109 @@
+#!/bin/sh
+# AX513CE Clean Local-Only Open Doorbell init (ax513-open v1.2)
+# 100% READ-ONLY SPI NOR flash during runtime:
+#   - / (mtd2/mtd4)       : RO SquashFS
+#   - /system (mtd6)      : RO SquashFS
+#   - /mnt/flash (mtd5)   : RO JFFS2 (only remounted rw momentarily by ax513-persist-save on config change)
+#   - /mnt/persist, /tmp, /run, /var, /dev : RAM tmpfs (zero flash wear!)
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/xbin:/usr/xsbin
+
+mount -a
+mkdir -p /dev/pts /run/ax513 /run/vf/ring /var/log/main /mnt/flash /mnt/persist/cctv /mnt/persist/cctv/tls /mnt/sdcard /system
+chmod 750 /run/ax513 2>/dev/null || true
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+[ -e /dev/ptmx ] || mknod -m 666 /dev/ptmx c 5 24
+
+echo /sbin/mdev > /proc/sys/kernel/hotplug
+mdev -s
+
+ifconfig lo 127.0.0.1 up 2>/dev/null || true
+hostname ax513-doorbell 2>/dev/null || true
+
+# Mount read-only stock /system SquashFS (provides FOTG210 USB gadget kernel modules)
+mount -t squashfs -o ro /dev/mtdblock6 /system 2>/dev/null || true
+
+# Mount persistent JFFS2 config partition READ-ONLY on /mnt/flash (format ONLY if virgin/unmountable)
+if ! mount -t jffs2 -o ro /dev/mtdblock5 /mnt/flash 2>/dev/null; then
+    echo "ax513-rcS: formatting blank /dev/mtd5 as JFFS2..."
+    flash_eraseall -j /dev/mtd5 2>/dev/null || true
+    mount -t jffs2 -o ro /dev/mtdblock5 /mnt/flash 2>/dev/null || true
+fi
+
+# Populate RAM working overlay (/mnt/persist/cctv on tmpfs) from read-only flash (/mnt/flash/cctv)
+if [ -d /mnt/flash/cctv ]; then
+    cp -a /mnt/flash/cctv/. /mnt/persist/cctv/ 2>/dev/null || true
+fi
+mkdir -p /mnt/persist/cctv /mnt/persist/cctv/tls
+chmod 700 /mnt/persist/cctv /mnt/persist/cctv/tls 2>/dev/null || true
+
+# Seed clean default configs in RAM on first boot (committed once to flash by ax513-persist-save)
+SEEDED=0
+if [ ! -f /mnt/persist/cctv/camera.conf ]; then
+    cat > /mnt/persist/cctv/camera.conf <<'EOF'
+name=ax513-doorbell
+label=Front Doorbell
+tz=UTC0
+mediad=1
+EOF
+    chmod 600 /mnt/persist/cctv/camera.conf
+    SEEDED=1
+fi
+if [ ! -f /mnt/persist/cctv/doorbell.conf ]; then
+    cat > /mnt/persist/cctv/doorbell.conf <<'EOF'
+device_name=ax513-doorbell
+webhook_url=
+webhook_format=json
+attach_jpeg=1
+rf433_enabled=1
+rf433_sn=0x123456
+speaker_chime=1
+ring_cooldown_s=5
+pir_cooldown_s=15
+ble_cooldown_s=30
+always_on=1
+night_vision_mode=auto
+ir_cut=1
+ir_led=0
+night_mode=0
+insecure_tls=0
+ai_enabled=1
+ai_boxes=1
+ai_threshold=55
+ai_fps=2
+ai_cooldown_s=10
+pir_enabled=1
+pir_sensitivity=2
+ble_scan_enable=1
+front_led_mode=auto
+front_led_red=1
+front_led_blue=0
+mic_gain=80
+speak_ip_on_connect=1
+webhook_ring=1
+webhook_pir=1
+webhook_ai=1
+webhook_ble=1
+EOF
+    chmod 600 /mnt/persist/cctv/doorbell.conf
+    SEEDED=1
+fi
+if [ "$SEEDED" = "1" ] && [ -x /usr/sbin/ax513-persist-save ]; then
+    /usr/sbin/ax513-persist-save || true
+fi
+
+# Load AX513CE hardware audio/codec drivers (matching stock boot params)
+insmod /lib/modules/3.10.108/ax520_codec.ko 2>/dev/null || true
+insmod /lib/modules/3.10.108/ax520_audio.ko aec_buf_num=6 2>/dev/null || true
+
+# Load Faraday FOTG210 USB 2.0 gadget stack for no-case-opening USB shell & A/B flashing
+for ko in ax520_fotg210-udc.ko usbcore.ko libcomposite.ko usb_stream.ko; do
+    [ -f "/system/lib/$ko" ] && insmod "/system/lib/$ko" 2>/dev/null || true
+done
+mdev -s
+
+# Launch ordered clean services
+for s in /etc/init.d/S[0-9][0-9]*; do
+    [ -x "$s" ] && "$s" start
+done
+
+touch /tmp/ready_ok

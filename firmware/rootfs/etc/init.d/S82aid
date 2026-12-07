@@ -1,0 +1,34 @@
+#!/bin/sh
+# S82aid: AX513CE 0.5 TOPS Hardware NPU (XSNN) Local Person Detection daemon
+BIN=/usr/sbin/ax513-aid
+MODEL=/system/net_model_yolo_model_480x320_pd_v2.bin
+PID=/run/ax513/aid.pid
+LOG=/var/log/aid.log
+
+start() {
+    [ -x "$BIN" ] || return 0
+    [ -f "$MODEL" ] || return 0
+    (
+        sleep 3
+        while :; do
+            sh -c 'echo $$ > "$1"; shift; exec "$@"' _ "$PID" \
+                "$BIN" --conf /mnt/persist/cctv/doorbell.conf \
+                       --model "$MODEL" \
+                       --events-sock /run/ax513/events.sock \
+                       --status /run/ax513/ai_status.json >> "$LOG" 2>&1
+            sleep 3
+        done
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+stop() {
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
+    killall ax513-aid 2>/dev/null || true
+    rm -f "$PID"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+esac

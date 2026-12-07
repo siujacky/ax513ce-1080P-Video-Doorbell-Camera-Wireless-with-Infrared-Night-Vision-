@@ -3,6 +3,7 @@ firmware/out/
 build/
 *.o
 *.d
+!init.d/
 *.tmp
 __pycache__/
 *.pyc

@@ -1,0 +1,39 @@
+#!/bin/sh
+# S10sdflash: Safe microSD A/B auto-flasher using ax513-usbd's MEMERASE + SHA-256 verified MTD engine
+SD_MNT=/mnt/sdcard
+IMG="$SD_MNT/ax513-rootfs.sqsh"
+SHA="$SD_MNT/ax513-rootfs.sqsh.sha256"
+
+start() {
+    [ -b /dev/mmcblk0p1 ] && ! grep -q " $SD_MNT " /proc/mounts && mount -o rw,nosuid,nodev,noexec /dev/mmcblk0p1 "$SD_MNT" 2>/dev/null || true
+    [ -f "$IMG" ] || return 0
+    [ -f "$SHA" ] || { echo "S10sdflash: missing .sha256 file, refusing flash"; return 0; }
+    [ -x /usr/sbin/ax513-usbd ] || return 0
+
+    WANT=$(awk 'NR==1 { print $1 }' "$SHA")
+    if ! printf '%s\n' "$WANT" | awk 'length($0)==64 && $0 ~ /^[0-9a-fA-F]+$/ { ok=1 } END { exit !ok }'; then
+        echo "S10sdflash: invalid .sha256 format, aborting"
+        return 0
+    fi
+
+    # Always flash clean mtd2 (0x3C0000); avoid vendor DTB mtd4@0xA30000 overlap with kernel2 (mtd3)
+    TARGET_SLOT=2
+    TARGET_BLK=/dev/mtdblock2
+    [ -x /usr/sbin/ax513-persist-save ] && /usr/sbin/ax513-persist-save 2>/dev/null || true
+
+    echo "S10sdflash: flashing $IMG to mtd$TARGET_SLOT (expect SHA-256 $WANT)..."
+    if /usr/sbin/ax513-usbd --flash-file "$IMG" --slot "$TARGET_SLOT" --sha256 "$WANT"; then
+        mv "$IMG" "$IMG.flashed" 2>/dev/null || true
+        sync
+        echo "S10sdflash: MEMERASE + write + SHA-256 read-back OK! Rebooting into $TARGET_BLK..."
+        sync
+        reboot -f
+    else
+        echo "S10sdflash: flash/verify failed!"
+    fi
+}
+
+case "$1" in
+    start) start ;;
+    *) ;;
+esac

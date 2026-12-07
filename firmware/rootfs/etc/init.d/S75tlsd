@@ -1,0 +1,53 @@
+#!/bin/sh
+# S75tlsd: HTTPS + WSS (:443) TLS 1.2 proxy with per-device ECDSA P-256 CA + SAN leaf cert
+BIN=/usr/sbin/cctv-tlsd
+PID=/run/ax513/tlsd.pid
+SUP_PID=/run/ax513/tlsd.sup.pid
+CERTDIR=/mnt/persist/cctv/tls
+PUBCA=/tmp/cctv-ca.crt
+CONF=/mnt/persist/cctv/camera.conf
+LOG=/var/log/tlsd.log
+
+get_name() {
+    n=$(sed -n 's/^name=\([a-z0-9-]*\)$/\1/p' "$CONF" 2>/dev/null | sed -n '$p')
+    [ -n "$n" ] && echo "$n" || echo ax513-doorbell
+}
+
+get_ip() {
+    ifconfig eonet 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p'
+}
+
+start() {
+    [ -x "$BIN" ] || return 0
+    (
+        i=0
+        while [ $i -lt 30 ] && [ -z "$(get_ip)" ]; do
+            sleep 1
+            i=$((i + 1))
+        done
+        while :; do
+            nm=$(get_name)
+            ip=$(get_ip)
+            [ -n "$ip" ] || ip=127.0.0.1
+            sh -c 'echo $$ > "$1"; shift; exec "$@"' _ "$PID" \
+                "$BIN" --cert-dir "$CERTDIR" --pub-ca "$PUBCA" --peer-key /run/cctv_peer.key \
+                --listen 0.0.0.0:443 --http-backend 127.0.0.1:80 --ws-backend 127.0.0.1:8081 \
+                --name "$nm" --ip "$ip" --uid 65534 >> "$LOG" 2>&1
+            sleep 2
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    echo $! > "$SUP_PID"
+}
+
+stop() {
+    [ -f "$SUP_PID" ] && kill "$(cat "$SUP_PID")" 2>/dev/null || true
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
+    killall cctv-tlsd 2>/dev/null || true
+    rm -f "$SUP_PID" "$PID"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+esac

@@ -1,0 +1,32 @@
+#!/bin/sh
+# S70mediad: Low-RAM (1.5 MiB pool) browser live MSE fMP4 + mic + 2-way talk (:8081)
+BIN=/usr/sbin/cctv-mediad
+CONF=/mnt/persist/cctv/camera.conf
+LOG=/var/log/mediad.log
+
+start() {
+    [ -x "$BIN" ] || return 0
+    (
+        i=0
+        while [ $i -lt 15 ] && [ ! -f /run/cctv-media.secret ]; do
+            sleep 1
+            i=$((i + 1))
+        done
+        while :; do
+            if [ "$(sed -n 's/^mediad=//p' "$CONF" 2>/dev/null | sed -n '$p')" != "0" ]; then
+                "$BIN" -p 8081 -r 127.0.0.1:554 -c "$CONF" -s /run/cctv-media.secret -u 65534 >> "$LOG" 2>&1
+            fi
+            sleep 3
+        done
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+stop() {
+    killall cctv-mediad 2>/dev/null || true
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+esac

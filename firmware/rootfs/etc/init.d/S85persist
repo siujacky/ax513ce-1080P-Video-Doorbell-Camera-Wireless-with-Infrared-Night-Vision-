@@ -1,0 +1,28 @@
+#!/bin/sh
+# S85persist: Watches RAM /mnt/persist/cctv and commits to read-only JFFS2 /mnt/flash ONLY on change
+BIN=/usr/sbin/ax513-persist-save
+PID=/run/ax513/persist.pid
+LOG=/var/log/persist.log
+
+start() {
+    [ -x "$BIN" ] || return 0
+    (
+        while :; do
+            sleep 15
+            "$BIN" >> "$LOG" 2>&1 || true
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    echo $! > "$PID"
+}
+
+stop() {
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
+    rm -f "$PID"
+    [ -x "$BIN" ] && "$BIN" >> "$LOG" 2>&1 || true
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; start ;;
+esac

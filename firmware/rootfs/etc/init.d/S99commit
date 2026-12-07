@@ -1,0 +1,15 @@
+#!/bin/sh
+# S99commit: Verifies core daemons booted cleanly and records boot health marker
+start() {
+    (
+        sleep 20
+        if ps | grep -q '[o]nvifd' && ps | grep -q '[v]f-rtspd'; then
+            echo "ax513-open v1.2 healthy" > /tmp/boot_healthy
+        fi
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+case "$1" in
+    start) start ;;
+    *) ;;
+esac

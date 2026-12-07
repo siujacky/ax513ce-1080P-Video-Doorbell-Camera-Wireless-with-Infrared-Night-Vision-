@@ -1,0 +1,35 @@
+#!/bin/sh
+# S40capture: Clean AX513CE video/JPEG/audio/talkback/IR-Cut capture daemon -> /run/vf/ring/
+BIN=/usr/sbin/ax513-capture
+PID=/run/ax513/capture.pid
+SUP_PID=/run/ax513/capture.sup.pid
+LOG=/var/log/capture.log
+
+start() {
+    [ -x "$BIN" ] || return 0
+    mkdir -p /run/vf/ring /run/ax513
+    (
+        echo $$ > "$SUP_PID"
+        while :; do
+            sh -c 'echo $$ > "$1"; shift; exec "$@"' _ "$PID" \
+                "$BIN" --snap /run/ax513/snap.jpg \
+                       --ctl /run/ax513/capture.sock \
+                       --conf /mnt/persist/cctv/doorbell.conf \
+                       --status /run/ax513/capture_status.json >> "$LOG" 2>&1
+            sleep 2
+        done
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+stop() {
+    [ -f "$SUP_PID" ] && kill "$(cat "$SUP_PID")" 2>/dev/null || true
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
+    killall ax513-capture 2>/dev/null || true
+    rm -f "$SUP_PID" "$PID"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+esac

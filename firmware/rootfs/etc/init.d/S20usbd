@@ -1,0 +1,33 @@
+#!/bin/sh
+# S20usbd: AX513CE USB 2.0 Bulk Shell & Verified A/B Flasher (/dev/usb_s_gadget, VID 18D1:0001)
+BIN=/usr/sbin/ax513-usbd
+PID=/run/ax513/usbd.pid
+SUP_PID=/run/ax513/usbd.sup.pid
+LOG=/var/log/usbd.log
+
+start() {
+    [ -x "$BIN" ] || return 0
+    (
+        while :; do
+            if [ -e /dev/usb_s_gadget ]; then
+                sh -c 'echo $$ > "$1"; shift; exec "$@"' _ "$PID" \
+                    "$BIN" --dev /dev/usb_s_gadget >> "$LOG" 2>&1
+            fi
+            sleep 2
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    echo $! > "$SUP_PID"
+}
+
+stop() {
+    [ -f "$SUP_PID" ] && kill "$(cat "$SUP_PID")" 2>/dev/null || true
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
+    killall ax513-usbd 2>/dev/null || true
+    rm -f "$SUP_PID" "$PID"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+esac

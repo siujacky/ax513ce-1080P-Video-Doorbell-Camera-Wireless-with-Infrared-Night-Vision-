@@ -1,0 +1,39 @@
+#!/bin/sh
+# S95qrsetup: Boot voice announce (Setup Mode QR scanning is supervised cleanly by ax513-wifid)
+BIN=/usr/sbin/ax513-qrsetup
+WCONF=/mnt/persist/cctv/wifi.conf
+PID=/run/ax513/qrsetup.pid
+LOG=/var/log/qrsetup.log
+
+start() {
+    [ -x "$BIN" ] || return 0
+    (
+        sleep 2
+        "$BIN" --boot-announce --only-announce --wifi-conf "$WCONF" \
+               --voice-dir /usr/share/ax513/voice \
+               --status /run/ax513/qr_status.json >> "$LOG" 2>&1
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+scan() {
+    [ -x "$BIN" ] || return 0
+    (
+        "$BIN" --force --wifi-conf "$WCONF" \
+               --voice-dir /usr/share/ax513/voice \
+               --status /run/ax513/qr_status.json \
+               --timeout 180 >> "$LOG" 2>&1
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+stop() {
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
+    killall ax513-qrsetup 2>/dev/null || true
+    rm -f "$PID"
+}
+
+case "$1" in
+    start) start ;;
+    scan) scan ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+esac

@@ -1,0 +1,37 @@
+#!/bin/sh
+# S80notifyd: Doorbell event router, RF433 chime, ONVIF bridge, TLS 1.2 webhook push w/ JPEG
+BIN=/usr/sbin/ax513-notifyd
+PID=/run/ax513/notifyd.pid
+LOG=/var/log/notifyd.log
+
+start() {
+    [ -x "$BIN" ] || return 0
+    (
+        while :; do
+            sh -c 'echo $$ > "$1"; shift; exec "$@"' _ "$PID" \
+                "$BIN" --conf /mnt/persist/cctv/doorbell.conf \
+                       --events-sock /run/ax513/events.sock \
+                       --capture-sock /run/ax513/capture.sock \
+                       --snap /run/ax513/snap.jpg \
+                       --onvif-log /var/log/main/current \
+                       --wifi-status /run/ax513/wifi_status.json \
+                       --capture-status /run/ax513/capture_status.json \
+                       --ai-status /run/ax513/ai_status.json \
+                       --ble-scan /run/ax513/ble_scan.json \
+                       --status /run/ax513/notify_status.json >> "$LOG" 2>&1
+            sleep 2
+        done
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+stop() {
+    [ -f "$PID" ] && kill "$(cat "$PID")" 2>/dev/null || true
+    killall ax513-notifyd 2>/dev/null || true
+    rm -f "$PID"
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; sleep 1; start ;;
+esac
