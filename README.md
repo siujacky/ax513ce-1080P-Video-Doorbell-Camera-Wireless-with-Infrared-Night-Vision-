@@ -155,3 +155,13 @@ STOCK_ROM=/path/to/xm25qh128c_rom.bin bash firmware/tests/run_all_verify.sh
 ## 7. License
 
 Dual-licensed under **MIT** (userspace daemons, Web UI patches, host tools, and upstream `cctv-sd` components) and **GPL-2.0-only** (BusyBox 1.36.1), with **ISC** (`quirc`) and **Apache-2.0 / GPL-2.0+** (mbedTLS 3.6.3 LTS fetched at build time). See [`LICENSE`](LICENSE) for full details.
+
+---
+
+## Unified CCTV System Framework (`UDCP v1`), Voice IP & Factory Reset
+
+- **Unified Single-App Cloud Control (`UDCP v1`):** When paired to **[`https://fuss-cam.us`](https://fuss-cam.us)** (Web PWA or native Android/iOS `fuss-cam-mobile`), `cctv-fusslink --device-class doorbell --platform ax513ce` advertises `device_caps` (`proto: "udcp/1"`) and supports remote **Ring Chime**, **Siren**, **IR LED / Front LED mode**, **0.5 TOPS XSNN AI Person Detect toggle**, **Speak IP**, **BLE Setup**, **Battery % & Wi-Fi RSSI telemetry**, **Reboot**, and **Factory Reset** (`confirm: "RESET"`), plus live `cam_event` alerts (`doorbell`, `person`, `motion`, `battery_low`) bridged from `ax513-notifyd` via `/run/fusslink/events.jsonl`.
+- **Fuss-Cam Cloud 3-Step Password-First Setup:** `/api/fusscam` returns HTTP `403` until an admin password is saved under **System → Password**; then enable Fuss-Cam Cloud, click **Pair**, and claim the 8-character code on `https://fuss-cam.us`.
+- **Click-Free Twice-Spoken IPv4:** Streams 22 mastered 16 kHz wideband `AX16` clips inside one continuous `VFTK` session on every Wi-Fi connect (toggleable via `speak_ip_on_connect`).
+- **Hardened Synchronous Factory Reset & Wake Latch:** Holding the doorbell button 10 s or clicking **System → Erase & Reset All Settings** synchronously wipes `/mnt/flash/cctv` & `/mnt/persist/cctv`, stops `S90fusslink`, restores defaults, and enters BLE + QR Setup Mode without hard-rebooting mid-flush or looping on XR806's latched `wakeup_type=5`.
+- **Local DVR Event Capture:** `ax513-notifyd` sends HMAC-SHA256-signed (`X-Doorbell-Signature: sha256=...`) webhooks with optional JPEG thumbnails directly to `linksys-e8350-NVR` (`/api/events/ingest`). See [`C:\cctv-framework`](file:///C:/cctv-framework/README.md) for the full cross-device specification.
